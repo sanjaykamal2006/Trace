@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal platform theme; all real styling is Compose Material 3,
+     following the system light/dark setting. Window background matches
+     the Compose palette so launch never flashes flat white/black. -->
+<resources>
+    <style name="Theme.Trace" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/trace_window_background</item>
+    </style>
+</resources>

@@ -1,0 +1,33 @@
+package com.jason.trace
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.jason.trace.data.TraceDatabase
+import com.jason.trace.data.TraceRepository
+import com.jason.trace.ui.TraceApp
+import com.jason.trace.ui.TraceTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val repository = TraceRepository(TraceDatabase.create(applicationContext).dao(), applicationContext)
+        setContent {
+            // Theme choice from About: system (default) / light / dark.
+            val themeMode by repository
+                .observeSetting(TraceDatabase.KEY_THEME_MODE)
+                .collectAsState(initial = null)
+            val dark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            TraceTheme(darkTheme = dark) {
+                TraceApp(repository)
+            }
+        }
+    }
+}

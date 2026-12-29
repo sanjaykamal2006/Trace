@@ -1,0 +1,998 @@
+package com.jason.trace.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.jason.trace.core.BackupData
+import com.jason.trace.core.BackupSplit
+import com.jason.trace.core.BackupSplitShare
+import com.jason.trace.core.BackupTransaction
+import com.jason.trace.core.BackupUnparsedSms
+import com.jason.trace.core.Categories
+import com.jason.trace.core.Dedupe
+import com.jason.trace.core.DedupeCandidate
+import com.jason.trace.core.DedupeDecision
+import com.jason.trace.core.Direction
+import com.jason.trace.core.MerchantMemory
+import com.jason.trace.core.NotificationParser
+import com.jason.trace.core.ParsedSms
+import com.jason.trace.core.SmsIngest
+import com.jason.trace.core.SmsOutcome
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Local database (Room). Slice 1 is a plain Room database.
+ * Spec §2 wants SQLCipher encryption + Keystore key + app lock;
+ * that is a later slice — do not claim slice 2 data is encrypted.
+ * It is, however, already fully offline: no INTERNET permission.
+ *
+ * Version 2 (slice 2) adds the review queue table (unparsed_sms)
+ * for SMS from known senders that fit no parser template.
+ */
+
+@Entity(tableName = "transactions")
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Amount in paise (₹1 = 100). Always positive; direction says which way. */
+    val amountPaise: Long,
+    val merchant: String,
+    val category: String,
+    /** Direction.name: DEBIT / CREDIT / REFUND / SELF_TRANSFER */
+    val direction: String,
+    val timestampMillis: Long,
+    val note: String = "",
+    /** MANUAL in slice 1; SMS / NOTIFICATION arrive in slice 2+. */
+    val source: String = "MANUAL",
+    val utr: String? = null,
+    val accountLast4: String? = null,
+    val mode: String? = null,
+    /** If this row was merged into another, that row's id (slice 2 dedupe). */
+    val mergedIntoId: Long? = null,
+    /** How many duplicate alerts were merged into this row. */
+    val mergedCount: Int = 0,
+    /** True if the user edited the amount by hand (spec: mark it). */
+    val manuallyEdited: Boolean = false,
+    /** Original alert that created this row (rc12): sender + full
+     *  SMS/notification text, so the user can verify any entry
+     *  against its source. Empty for manual/CSV rows. */
+    val sourceSender: String = "",
+    val sourceBody: String = ""
+)
+
+@Entity(tableName = "custom_categories")
+data class CustomCategoryEntity(
+    @PrimaryKey val name: String
+)
+
+/**
+ * An SMS from a known bank/payment sender that looked like a real
+ * transaction but fit no parser template (spec §3). Stored, never
+ * silently dropped, and shown in the review queue where the user
+ * can add it manually or ignore it.
+ * status: PENDING / ADDED / IGNORED.
+ */
+@Entity(tableName = "unparsed_sms")
+data class UnparsedSmsEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sender: String,
+    val body: String,
+    val timestampMillis: Long,
+    val status: String = "PENDING"
+)
+
+/** Slice 7: a bill you paid and split with other people. */
+@Entity(tableName = "splits")
+data class SplitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val totalPaise: Long,
+    val yourSharePaise: Long,
+    val createdAtMillis: Long
+)
+
+/** One person's share of a split; settled when they pay you back. */
+@Entity(tableName = "split_shares")
+data class SplitShareEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val splitId: Long,
+    val personName: String,
+    val amountPaise: Long,
+    val settled: Boolean = false
+)
+
+@Entity(tableName = "settings")
+data class SettingEntity(
+    @PrimaryKey val key: String,
+    val value: String
+)
+
+@Dao
+interface TraceDao {
+
+    @Query(
+        "SELECT * FROM transactions WHERE mergedIntoId IS NULL " +
+            "ORDER BY timestampMillis DESC, id DESC"
+    )
+    fun observeTransactions(): Flow<List<TransactionEntity>>
+
+    @Insert
+    suspend fun insertTransaction(transaction: TransactionEntity): Long
+
+    @Update
+    suspend fun updateTransaction(transaction: TransactionEntity)
+
+    @Delete
+    suspend fun deleteTransaction(transaction: TransactionEntity)
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAllTransactions()
+
+    // --- Slice 2: dedupe lookups (insert-time merging) ---
+
+    @Query(
+        "SELECT * FROM transactions WHERE utr = :utr " +
+            "AND mergedIntoId IS NULL LIMIT 1"
+    )
+    suspend fun getTransactionByUtr(utr: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getTransactionById(id: Long): TransactionEntity?
+
+    @Query(
+        "SELECT * FROM transactions WHERE mergedIntoId IS NULL " +
+            "AND timestampMillis >= :sinceMillis ORDER BY timestampMillis DESC"
+    )
+    suspend fun getVisibleTransactionsSince(sinceMillis: Long): List<TransactionEntity>
+
+    @Query(
+        "SELECT * FROM transactions WHERE timestampMillis = :timestampMillis " +
+            "AND mergedIntoId IS NULL"
+    )
+    suspend fun getVisibleTransactionsAt(timestampMillis: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE mergedIntoId = :id")
+    suspend fun getMergedInto(id: Long): List<TransactionEntity>
+
+    // --- Slice 2: review queue ---
+
+    @Query(
+        "SELECT * FROM unparsed_sms WHERE status = 'PENDING' " +
+            "ORDER BY timestampMillis DESC"
+    )
+    fun observePendingUnparsed(): Flow<List<UnparsedSmsEntity>>
+
+    @Insert
+    suspend fun insertUnparsedSms(unparsed: UnparsedSmsEntity): Long
+
+    @Query(
+        "SELECT * FROM unparsed_sms WHERE sender = :sender AND body = :body " +
+            "AND timestampMillis = :timestampMillis LIMIT 1"
+    )
+    suspend fun findUnparsedSms(
+        sender: String, body: String, timestampMillis: Long
+    ): UnparsedSmsEntity?
+
+    @Query("UPDATE unparsed_sms SET status = :status WHERE id = :id")
+    suspend fun updateUnparsedStatus(id: Long, status: String)
+
+    @Query("DELETE FROM unparsed_sms")
+    suspend fun deleteAllUnparsed()
+
+    @Query("SELECT * FROM custom_categories ORDER BY name ASC")
+    fun observeCustomCategories(): Flow<List<CustomCategoryEntity>>
+
+    @Insert
+    suspend fun insertCustomCategory(category: CustomCategoryEntity)
+
+    @Query("SELECT value FROM settings WHERE key = :key")
+    fun observeSetting(key: String): Flow<String?>
+
+    @Insert
+    suspend fun insertSetting(setting: SettingEntity)
+
+    @Update
+    suspend fun updateSetting(setting: SettingEntity)
+
+    @Query("SELECT value FROM settings WHERE key = :key")
+    suspend fun getSetting(key: String): String?
+
+    // --- Slice 4: encrypted backup / restore ---
+
+    @Query("SELECT * FROM transactions ORDER BY id ASC")
+    suspend fun getAllTransactions(): List<TransactionEntity>
+
+    @Query("SELECT * FROM custom_categories ORDER BY name ASC")
+    suspend fun getAllCustomCategories(): List<CustomCategoryEntity>
+
+    @Query("SELECT * FROM settings")
+    suspend fun getAllSettings(): List<SettingEntity>
+
+    @Query("SELECT * FROM unparsed_sms ORDER BY id ASC")
+    suspend fun getAllUnparsed(): List<UnparsedSmsEntity>
+
+    @Query("DELETE FROM custom_categories")
+    suspend fun deleteAllCustomCategories()
+
+    @Query("DELETE FROM settings")
+    suspend fun deleteAllSettings()
+
+    @Insert
+    suspend fun insertTransactions(transactions: List<TransactionEntity>)
+
+    @Insert
+    suspend fun insertCustomCategories(categories: List<CustomCategoryEntity>)
+
+    @Insert
+    suspend fun insertSettings(settings: List<SettingEntity>)
+
+    @Insert
+    suspend fun insertUnparsedList(items: List<UnparsedSmsEntity>)
+
+    // --- Slice 7: bill splitting ---
+
+    @Query("SELECT * FROM splits ORDER BY createdAtMillis DESC, id DESC")
+    fun observeSplits(): Flow<List<SplitEntity>>
+
+    @Query("SELECT * FROM split_shares ORDER BY id ASC")
+    fun observeSplitShares(): Flow<List<SplitShareEntity>>
+
+    @Insert
+    suspend fun insertSplit(split: SplitEntity): Long
+
+    @Insert
+    suspend fun insertSplitShares(shares: List<SplitShareEntity>)
+
+    @Query("UPDATE split_shares SET settled = :settled WHERE id = :id")
+    suspend fun setShareSettled(id: Long, settled: Boolean)
+
+    @Query("DELETE FROM split_shares WHERE splitId = :splitId")
+    suspend fun deleteSharesOfSplit(splitId: Long)
+
+    @Query("DELETE FROM splits WHERE id = :id")
+    suspend fun deleteSplit(id: Long)
+
+    @Query("SELECT * FROM splits ORDER BY id ASC")
+    suspend fun getAllSplits(): List<SplitEntity>
+
+    @Query("SELECT * FROM split_shares ORDER BY id ASC")
+    suspend fun getAllSplitShares(): List<SplitShareEntity>
+
+    @Query("DELETE FROM split_shares")
+    suspend fun deleteAllSplitShares()
+
+    @Query("DELETE FROM splits")
+    suspend fun deleteAllSplits()
+
+    @Insert
+    suspend fun insertSplits(splits: List<SplitEntity>)
+
+    /** Restore: wipe and replace everything in one transaction. */
+    @Transaction
+    suspend fun replaceAllData(
+        transactions: List<TransactionEntity>,
+        categories: List<CustomCategoryEntity>,
+        settings: List<SettingEntity>,
+        unparsed: List<UnparsedSmsEntity>,
+        splits: List<SplitEntity> = emptyList(),
+        splitShares: List<SplitShareEntity> = emptyList()
+    ) {
+        deleteAllTransactions()
+        deleteAllCustomCategories()
+        deleteAllSettings()
+        deleteAllUnparsed()
+        deleteAllSplitShares()
+        deleteAllSplits()
+        insertTransactions(transactions)
+        insertCustomCategories(categories)
+        insertSettings(settings)
+        insertUnparsedList(unparsed)
+        insertSplits(splits)
+        insertSplitShares(splitShares)
+    }
+}
+
+@Database(
+    entities = [
+        TransactionEntity::class,
+        CustomCategoryEntity::class,
+        SettingEntity::class,
+        UnparsedSmsEntity::class,
+        SplitEntity::class,
+        SplitShareEntity::class
+    ],
+    version = 4,
+    exportSchema = false
+)
+abstract class TraceDatabase : RoomDatabase() {
+    abstract fun dao(): TraceDao
+
+    companion object {
+        const val KEY_MONTHLY_BUDGET_PAISE = "monthly_budget_paise"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_AUTO_TRACKING = "auto_tracking_enabled"
+        const val KEY_HISTORY_IMPORTED = "history_imported"
+        const val KEY_APP_LOCK = "app_lock_enabled"
+        const val KEY_BUDGET_ALERTS = "budget_alerts_enabled"
+        const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        const val KEY_BUDGET_ALERT_SENT = "budget_alert_sent"
+        const val KEY_THEME_MODE = "theme_mode" // system | light | dark
+        const val KEY_PROFILE_NAME = "profile_name"
+        const val KEY_PROFILE_BIO = "profile_bio"
+        const val KEY_PROFILE_PHOTO = "profile_photo_uri"
+
+        /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `unparsed_sms` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`sender` TEXT NOT NULL, " +
+                        "`body` TEXT NOT NULL, " +
+                        "`timestampMillis` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL)"
+                )
+            }
+        }
+
+        /** Slice 6 -> 7: adds bill-splitting tables. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `splits` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`totalPaise` INTEGER NOT NULL, " +
+                        "`yourSharePaise` INTEGER NOT NULL, " +
+                        "`createdAtMillis` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `split_shares` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`splitId` INTEGER NOT NULL, " +
+                        "`personName` TEXT NOT NULL, " +
+                        "`amountPaise` INTEGER NOT NULL, " +
+                        "`settled` INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        /** rc12: original-alert columns on transactions. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN " +
+                        "sourceSender TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN " +
+                        "sourceBody TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        fun create(context: Context): TraceDatabase {
+            // Slice 6: SQLCipher-encrypted database. Migrates an
+            // existing plain database in place on first open.
+            val passphrase = DbEncryption.passphrase(context)
+            DbEncryption.ensureEncrypted(context, "trace.db", passphrase)
+            return Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
+                .openHelperFactory(
+                    net.sqlcipher.database.SupportFactory(passphrase.toByteArray(Charsets.UTF_8))
+                )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .build()
+        }
+    }
+}
+
+/** Thin repository so the UI never talks to Room directly. */
+class TraceRepository(
+    private val dao: TraceDao,
+    private val appContext: Context? = null
+) {
+
+    val transactions: Flow<List<TransactionEntity>> = dao.observeTransactions()
+    val customCategories: Flow<List<CustomCategoryEntity>> = dao.observeCustomCategories()
+    val monthlyBudgetPaise: Flow<String?> =
+        dao.observeSetting(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE)
+    val splits: Flow<List<SplitEntity>> = dao.observeSplits()
+    val splitShares: Flow<List<SplitShareEntity>> = dao.observeSplitShares()
+
+    suspend fun addTransaction(transaction: TransactionEntity): Long {
+        val id = dao.insertTransaction(transaction)
+        checkBudgetAlert()
+        return id
+    }
+
+    /** Remember the user's category for a merchant (slice 9). */
+    suspend fun rememberMerchantCategory(merchant: String, category: String) {
+        if (merchant.isBlank()) return
+        putSetting(MerchantMemory.keyFor(merchant), category)
+    }
+
+    suspend fun categoriseWithMemory(merchant: String?): String {
+        if (!merchant.isNullOrBlank()) {
+            dao.getSetting(MerchantMemory.keyFor(merchant))?.let { return it }
+        }
+        return Categories.categorise(merchant)
+    }
+
+    suspend fun updateTransaction(transaction: TransactionEntity) =
+        dao.updateTransaction(transaction)
+
+    suspend fun deleteTransaction(transaction: TransactionEntity) =
+        dao.deleteTransaction(transaction)
+
+    suspend fun clearAllTransactions() = dao.deleteAllTransactions()
+
+    suspend fun addCustomCategory(name: String) =
+        dao.insertCustomCategory(CustomCategoryEntity(name.trim()))
+
+    suspend fun setMonthlyBudgetPaise(paise: Long) {
+        val setting = SettingEntity(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE, paise.toString())
+        if (dao.getSetting(setting.key) == null) dao.insertSetting(setting)
+        else dao.updateSetting(setting)
+    }
+
+    // --- Slice 2: settings (onboarding / auto-tracking) ---
+
+    fun observeSetting(key: String): Flow<String?> = dao.observeSetting(key)
+
+    suspend fun setThemeMode(mode: String) =
+        putSetting(TraceDatabase.KEY_THEME_MODE, mode)
+
+    suspend fun setProfile(name: String, bio: String) {
+        putSetting(TraceDatabase.KEY_PROFILE_NAME, name)
+        putSetting(TraceDatabase.KEY_PROFILE_BIO, bio)
+    }
+
+    suspend fun setProfilePhoto(uri: String) =
+        putSetting(TraceDatabase.KEY_PROFILE_PHOTO, uri)
+
+    suspend fun isOnboardingDone(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_ONBOARDING_DONE) == "true"
+
+    suspend fun setOnboardingDone() =
+        putSetting(TraceDatabase.KEY_ONBOARDING_DONE, "true")
+
+    suspend fun isAutoTrackingEnabled(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_AUTO_TRACKING) == "true"
+
+    suspend fun setAutoTrackingEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_AUTO_TRACKING, enabled.toString())
+
+    suspend fun hasImportedHistory(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_HISTORY_IMPORTED) == "true"
+
+    suspend fun setHistoryImported() =
+        putSetting(TraceDatabase.KEY_HISTORY_IMPORTED, "true")
+
+    // --- Slice 5: app lock ---
+
+    suspend fun isAppLockEnabled(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_APP_LOCK) == "true"
+
+    suspend fun setAppLockEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_APP_LOCK, enabled.toString())
+
+    // --- Slice 10 extras ---
+
+    suspend fun isBudgetAlertsEnabled(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_BUDGET_ALERTS) != "false"
+
+    suspend fun setBudgetAlertsEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_BUDGET_ALERTS, enabled.toString())
+
+    suspend fun markBackupDone() =
+        putSetting(
+            TraceDatabase.KEY_LAST_BACKUP_AT,
+            System.currentTimeMillis().toString()
+        )
+
+    suspend fun lastBackupAt(): Long? =
+        dao.getSetting(TraceDatabase.KEY_LAST_BACKUP_AT)?.toLongOrNull()
+
+    /** Per-category monthly budget, null if none set. */
+    suspend fun categoryBudgetPaise(category: String): Long? =
+        dao.getSetting("category_budget:$category")?.toLongOrNull()
+
+    suspend fun setCategoryBudgetPaise(category: String, paise: Long?) {
+        putSetting("category_budget:$category", paise?.toString() ?: "")
+    }
+
+    fun observeCategoryBudget(category: String): Flow<String?> =
+        dao.observeSetting("category_budget:$category")
+
+    /**
+     * After new spending lands, fire the 80%/100% budget notification
+     * once per threshold per month (spec: alerts with a toggle).
+     */
+    suspend fun checkBudgetAlert() {
+        val context = appContext ?: return
+        if (!isBudgetAlertsEnabled()) return
+        val budget = dao.getSetting(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE)
+            ?.toLongOrNull()?.takeIf { it > 0 } ?: return
+        val cal = java.util.Calendar.getInstance()
+        val monthStart = cal.clone() as java.util.Calendar
+        monthStart.set(java.util.Calendar.DAY_OF_MONTH, 1)
+        monthStart.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        monthStart.set(java.util.Calendar.MINUTE, 0)
+        monthStart.set(java.util.Calendar.SECOND, 0)
+        monthStart.set(java.util.Calendar.MILLISECOND, 0)
+        val spent = dao.getVisibleTransactionsSince(monthStart.timeInMillis)
+            .sumOf { tx ->
+                when (Direction.fromName(tx.direction)) {
+                    Direction.DEBIT -> tx.amountPaise
+                    Direction.REFUND -> -tx.amountPaise
+                    else -> 0L
+                }
+            }
+        val percent = spent * 100 / budget
+        val monthKey = "${cal.get(java.util.Calendar.YEAR)}-" +
+            "${cal.get(java.util.Calendar.MONTH) + 1}"
+        val sent = dao.getSetting(TraceDatabase.KEY_BUDGET_ALERT_SENT) ?: ""
+        for (threshold in listOf(100, 80)) {
+            val marker = "$monthKey:$threshold"
+            if (percent >= threshold && marker !in sent.split(",")) {
+                com.jason.trace.notifications.BudgetNotifier
+                    .notifyThreshold(context, threshold, spent, budget)
+                putSetting(
+                    TraceDatabase.KEY_BUDGET_ALERT_SENT,
+                    (sent.split(",").filter { it.isNotBlank() } + marker)
+                        .joinToString(",")
+                )
+                break
+            }
+        }
+    }
+
+    private suspend fun putSetting(key: String, value: String) {
+        val setting = SettingEntity(key, value)
+        if (dao.getSetting(key) == null) dao.insertSetting(setting)
+        else dao.updateSetting(setting)
+    }
+
+    // --- Slice 2: SMS ingest (receiver + history import) ---
+
+    /**
+     * One incoming SMS, end to end: classify it (SmsIngest), parse it,
+     * dedupe it at insert time (spec §4), or file it in the review
+     * queue. OTPs / failed payments / unknown senders are ignored
+     * completely and never stored.
+     */
+    /**
+     * Removes exact duplicates left by older imports: same amount,
+     * direction, merchant and timestamp. Keeps the earliest row.
+     * Returns how many were removed. Called after history import.
+     */
+    /**
+     * rc13 cleanup for rows imported before the promo/activation
+     * fixes: delete promotional rows (-P sender or promo wording in
+     * the original SMS), and reclassify service-activation rows
+     * that sat as (unknown)/Uncategorised. Returns rows changed.
+     */
+    suspend fun cleanupPromoAndActivationRows(): Int {
+        var changed = 0
+        val all = dao.getVisibleTransactionsSince(0)
+        for (tx in all) {
+            val body = tx.sourceBody.lowercase()
+            val isGarbageStatementRow = tx.source == "CSV" &&
+                (tx.timestampMillis < 946_684_800_000L ||
+                    tx.amountPaise > 1_000_000_000L)
+            if (isGarbageStatementRow) {
+                dao.deleteTransaction(tx)
+                changed++
+                continue
+            }
+            val isPromo = tx.sourceSender.trim().uppercase().endsWith("-P") ||
+                body.contains("expires soon") || body.contains("click to shop")
+            if (isPromo && tx.sourceBody.isNotBlank()) {
+                dao.deleteTransaction(tx)
+                changed++
+                continue
+            }
+            if (tx.merchant == "(unknown)" && tx.sourceBody.isNotBlank()) {
+                val reparsed = com.jason.trace.core.SmsParser.parse(tx.sourceBody)
+                val m = reparsed?.merchant
+                if (!m.isNullOrBlank() && m != "(unknown)") {
+                    val normalised =
+                        com.jason.trace.core.Categories.normaliseMerchant(m)
+                    dao.updateTransaction(
+                        tx.copy(
+                            merchant = normalised,
+                            category = if (tx.category == "Uncategorised")
+                                com.jason.trace.core.Categories.categorise(normalised)
+                            else tx.category
+                        )
+                    )
+                    changed++
+                    continue
+                }
+            }
+            if (tx.category == "Uncategorised" &&
+                tx.sourceBody.contains("UPI", ignoreCase = true)
+            ) {
+                dao.updateTransaction(tx.copy(category = "Transfers"))
+                changed++
+                continue
+            }
+            if (tx.merchant == "(unknown)" && body.contains("activated on your")) {
+                val merchant = Regex(
+                    "activated on your\\s+([A-Za-z0-9 &.'*-]{2,40}?)\\s+account",
+                    RegexOption.IGNORE_CASE
+                ).find(tx.sourceBody)?.groupValues?.get(1)?.trim()
+                if (!merchant.isNullOrBlank()) {
+                    val normalised =
+                        com.jason.trace.core.Categories.normaliseMerchant(merchant)
+                    dao.updateTransaction(
+                        tx.copy(
+                            merchant = normalised,
+                            category = com.jason.trace.core.Categories
+                                .categorise(normalised)
+                        )
+                    )
+                    changed++
+                }
+            }
+        }
+        return changed
+    }
+
+    suspend fun cleanupExactDuplicates(): Int {
+        val all = dao.getVisibleTransactionsSince(0)
+        val seen = mutableSetOf<String>()
+        var removed = 0
+        for (tx in all.sortedBy { it.id }) {
+            val key = "${tx.amountPaise}|${tx.direction}|" +
+                "${tx.merchant.lowercase()}|${tx.timestampMillis}"
+            if (!seen.add(key)) {
+                dao.deleteTransaction(tx)
+                removed++
+            }
+        }
+        return removed
+    }
+
+    suspend fun ingestSms(sender: String, body: String, timestampMillis: Long): IngestResult {
+        return when (val outcome = SmsIngest.classify(sender, body, timestampMillis)) {
+            SmsOutcome.Ignored -> IngestResult.Ignored
+            SmsOutcome.NeedsReview -> {
+                // Re-import must be idempotent: same message already
+                // in the review queue counts as merged, not a copy.
+                val existing = dao.findUnparsedSms(sender, body, timestampMillis)
+                if (existing != null) return IngestResult.Merged(existing.id)
+                val id = dao.insertUnparsedSms(
+                    UnparsedSmsEntity(
+                        sender = sender,
+                        body = body,
+                        timestampMillis = timestampMillis
+                    )
+                )
+                IngestResult.NeedsReview(id)
+            }
+            is SmsOutcome.Parsed -> {
+                // Stuck-in-review from an older build (unknown
+                // sender then, known now) converts on re-import.
+                dao.findUnparsedSms(sender, body, timestampMillis)
+                    ?.let { dao.updateUnparsedStatus(it.id, "ADDED") }
+                insertParsedSms(
+                    outcome.parsed, timestampMillis,
+                    sourceSender = sender, sourceBody = body
+                )
+            }
+        }
+    }
+
+    /**
+     * Slice 8: a payment-app notification through the same dedupe
+     * path as SMS, so one payment alerted twice counts once.
+     */
+    suspend fun ingestNotification(
+        packageName: String,
+        title: String,
+        text: String,
+        timestampMillis: Long
+    ): IngestResult {
+        val parsed = NotificationParser.parse(packageName, title, text)
+            ?: return IngestResult.Ignored
+        return insertParsedSms(
+            parsed, timestampMillis, source = "NOTIFICATION",
+            sourceSender = packageName, sourceBody = "$title $text".trim()
+        )
+    }
+
+    /** Slice 11: CSV import rows through the same dedupe path. */
+    suspend fun importCsvRows(
+        rows: List<com.jason.trace.core.CsvImport.Row>
+    ): Pair<Int, Int> {
+        var imported = 0
+        var merged = 0
+        for (row in rows) {
+            val result = insertParsedSms(
+                ParsedSms(
+                    amountPaise = row.amountPaise,
+                    direction = row.direction,
+                    merchant = row.merchant,
+                    utr = null,
+                    accountLast4 = null,
+                    mode = "CSV import"
+                ),
+                row.timestampMillis,
+                source = "CSV",
+                categoryOverride = row.category,
+                note = row.note
+            )
+            when (result) {
+                is IngestResult.Imported -> imported++
+                is IngestResult.Merged -> merged++
+                else -> {}
+            }
+        }
+        return imported to merged
+    }
+
+    private suspend fun insertParsedSms(
+        parsed: ParsedSms,
+        timestampMillis: Long,
+        source: String = "SMS",
+        categoryOverride: String? = null,
+        note: String = "",
+        sourceSender: String = "",
+        sourceBody: String = ""
+    ): IngestResult {
+        val candidate = DedupeCandidate(
+            amountPaise = parsed.amountPaise,
+            merchant = parsed.merchant,
+            utr = parsed.utr,
+            accountLast4 = parsed.accountLast4,
+            timestampMillis = timestampMillis,
+            direction = parsed.direction
+        )
+        // 0. Exact re-import: same amount + direction at the exact
+        // same millisecond is the same message, even when merchant
+        // and account are both missing (fuzzy rules below cannot
+        // match those, which caused re-import duplicates).
+        val sameInstant = dao.getVisibleTransactionsAt(timestampMillis)
+        for (existing in sameInstant) {
+            if (existing.amountPaise == parsed.amountPaise &&
+                existing.direction == parsed.direction.name
+            ) {
+                return mergeInto(existing, candidate)
+            }
+        }
+        // 1. Same UTR — strongest match, no time window.
+        if (parsed.utr != null) {
+            val existing = dao.getTransactionByUtr(parsed.utr)
+            if (existing != null) return mergeInto(existing, candidate)
+        }
+        // 1b. Service-activation confirmations ("successfully
+        // activated ... Amount paid: Rs.299") duplicate the bank/UPI
+        // debit for the same payment. Same amount + direction within
+        // 30 minutes merges, whatever the bank called the merchant.
+        if (sourceBody.contains("successfully activated", ignoreCase = true)) {
+            val recentActivation = dao.getVisibleTransactionsSince(
+                timestampMillis - 30 * 60 * 1000L
+            )
+            for (existing in recentActivation) {
+                if (existing.amountPaise == parsed.amountPaise &&
+                    existing.direction == parsed.direction.name &&
+                    kotlin.math.abs(existing.timestampMillis - timestampMillis) <=
+                        30 * 60 * 1000L &&
+                    !existing.sourceBody.contains(
+                        "successfully activated", ignoreCase = true
+                    )
+                ) {
+                    return mergeInto(existing, candidate)
+                }
+            }
+        }
+        // 2. Same amount + merchant (+ account) within 10 minutes.
+        val recent = dao.getVisibleTransactionsSince(
+            timestampMillis - Dedupe.DEFAULT_WINDOW_MILLIS
+        )
+        for (existing in recent) {
+            val other = DedupeCandidate(
+                amountPaise = existing.amountPaise,
+                merchant = existing.merchant,
+                utr = existing.utr,
+                accountLast4 = existing.accountLast4,
+                timestampMillis = existing.timestampMillis,
+                direction = Direction.fromName(existing.direction)
+            )
+            if (Dedupe.decide(candidate, other) != DedupeDecision.NOT_DUPLICATE) {
+                return mergeInto(existing, candidate)
+            }
+        }
+        val id = dao.insertTransaction(
+            TransactionEntity(
+                amountPaise = parsed.amountPaise,
+                merchant = parsed.merchant ?: "(unknown)",
+                category = categoryOverride ?: categoriseWithMemory(parsed.merchant).let {
+                    if (it == "Uncategorised" && sourceBody.contains("UPI", true))
+                        "Transfers" else it
+                },
+                direction = parsed.direction.name,
+                timestampMillis = timestampMillis,
+                note = note,
+                source = source,
+                utr = parsed.utr,
+                accountLast4 = parsed.accountLast4,
+                mode = parsed.mode,
+                sourceSender = sourceSender,
+                sourceBody = sourceBody
+            )
+        )
+        checkBudgetAlert()
+        return IngestResult.Imported(id)
+    }
+
+    /**
+     * Keep the record with the most detail, link the duplicate to it
+     * (don't delete the raw record, so a wrong merge can be debugged)
+     * and note the merge on the visible transaction (spec §4).
+     */
+    private suspend fun mergeInto(
+        existing: TransactionEntity,
+        candidate: DedupeCandidate
+    ): IngestResult {
+        dao.insertTransaction(
+            TransactionEntity(
+                amountPaise = candidate.amountPaise,
+                merchant = candidate.merchant ?: "(unknown)",
+                category = existing.category,
+                direction = candidate.direction.name,
+                timestampMillis = candidate.timestampMillis,
+                source = "SMS",
+                utr = candidate.utr,
+                accountLast4 = candidate.accountLast4,
+                mergedIntoId = existing.id
+            )
+        )
+        dao.updateTransaction(existing.copy(mergedCount = existing.mergedCount + 1))
+        return IngestResult.Merged(existing.id)
+    }
+
+    /** Undo a merge: the hidden duplicates become visible again. */
+    suspend fun unmerge(transactionId: Long) {
+        for (row in dao.getMergedInto(transactionId)) {
+            dao.updateTransaction(row.copy(mergedIntoId = null))
+        }
+        dao.getTransactionById(transactionId)?.let { tx ->
+            dao.updateTransaction(tx.copy(mergedCount = 0))
+        }
+    }
+
+    // --- Slice 2: review queue ---
+
+    val pendingReview: Flow<List<UnparsedSmsEntity>> = dao.observePendingUnparsed()
+
+    suspend fun markUnparsedAdded(id: Long) = dao.updateUnparsedStatus(id, "ADDED")
+
+    suspend fun markUnparsedIgnored(id: Long) = dao.updateUnparsedStatus(id, "IGNORED")
+
+    // --- Slice 4: encrypted backup / restore ---
+
+    // --- Slice 7: bill splitting ---
+
+    suspend fun addSplit(
+        title: String,
+        totalPaise: Long,
+        yourSharePaise: Long,
+        shares: List<com.jason.trace.core.BillSplit.Share>
+    ): Long {
+        val splitId = dao.insertSplit(
+            SplitEntity(
+                title = title,
+                totalPaise = totalPaise,
+                yourSharePaise = yourSharePaise,
+                createdAtMillis = System.currentTimeMillis()
+            )
+        )
+        dao.insertSplitShares(
+            shares.map {
+                SplitShareEntity(
+                    splitId = splitId,
+                    personName = it.personName,
+                    amountPaise = it.amountPaise
+                )
+            }
+        )
+        return splitId
+    }
+
+    suspend fun setShareSettled(shareId: Long, settled: Boolean) =
+        dao.setShareSettled(shareId, settled)
+
+    suspend fun deleteSplit(splitId: Long) {
+        dao.deleteSharesOfSplit(splitId)
+        dao.deleteSplit(splitId)
+    }
+
+    suspend fun exportBackupData(): BackupData {
+        val allShares = dao.getAllSplitShares()
+        return BackupData(
+        transactions = dao.getAllTransactions().map { tx ->
+            BackupTransaction(
+                id = tx.id, amountPaise = tx.amountPaise, merchant = tx.merchant,
+                category = tx.category, direction = tx.direction,
+                timestampMillis = tx.timestampMillis, note = tx.note,
+                source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
+                mode = tx.mode, mergedIntoId = tx.mergedIntoId,
+                mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited
+            )
+        },
+        customCategories = dao.getAllCustomCategories().map { it.name },
+        settings = dao.getAllSettings().associate { it.key to it.value },
+        unparsedSms = dao.getAllUnparsed().map { sms ->
+            BackupUnparsedSms(sms.id, sms.sender, sms.body, sms.timestampMillis, sms.status)
+        },
+        splits = dao.getAllSplits().map { split ->
+            BackupSplit(
+                id = split.id, title = split.title,
+                totalPaise = split.totalPaise,
+                yourSharePaise = split.yourSharePaise,
+                createdAtMillis = split.createdAtMillis,
+                shares = allShares.filter { it.splitId == split.id }.map { share ->
+                    BackupSplitShare(
+                        share.id, share.splitId, share.personName,
+                        share.amountPaise, share.settled
+                    )
+                }
+            )
+        }
+        )
+    }
+
+    suspend fun restoreBackupData(data: BackupData) {
+        dao.replaceAllData(
+            transactions = data.transactions.map { tx ->
+                TransactionEntity(
+                    id = tx.id, amountPaise = tx.amountPaise, merchant = tx.merchant,
+                    category = tx.category, direction = tx.direction,
+                    timestampMillis = tx.timestampMillis, note = tx.note,
+                    source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
+                    mode = tx.mode, mergedIntoId = tx.mergedIntoId,
+                    mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited
+                )
+            },
+            categories = data.customCategories.map { CustomCategoryEntity(it) },
+            settings = data.settings.map { (k, v) -> SettingEntity(k, v) },
+            unparsed = data.unparsedSms.map { sms ->
+                UnparsedSmsEntity(sms.id, sms.sender, sms.body, sms.timestampMillis, sms.status)
+            },
+            splits = data.splits.map { split ->
+                SplitEntity(
+                    split.id, split.title, split.totalPaise,
+                    split.yourSharePaise, split.createdAtMillis
+                )
+            },
+            splitShares = data.splits.flatMap { split ->
+                split.shares.map { share ->
+                    SplitShareEntity(
+                        share.id, share.splitId, share.personName,
+                        share.amountPaise, share.settled
+                    )
+                }
+            }
+        )
+    }
+}
+
+/** What happened to one SMS after ingest. */
+sealed interface IngestResult {
+    data object Ignored : IngestResult
+    data class Imported(val transactionId: Long) : IngestResult
+    data class Merged(val intoTransactionId: Long) : IngestResult
+    data class NeedsReview(val unparsedId: Long) : IngestResult
+}
