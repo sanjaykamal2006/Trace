@@ -22,12 +22,15 @@ android {
     // APK updates over the previous one. Without this, each build
     // environment generates a fresh debug key and Android refuses
     // the update (signature mismatch), forcing uninstall + data loss.
-    signingConfigs {
-        getByName("debug") {
-            storeFile = rootProject.file("trace-debug.keystore")
-            storePassword = "trace-debug"
-            keyAlias = "trace-debug"
-            keyPassword = "trace-debug"
+    val debugKeystore = rootProject.file("trace-debug.keystore")
+    if (debugKeystore.exists()) {
+        signingConfigs {
+            getByName("debug") {
+                storeFile = debugKeystore
+                storePassword = "trace-debug"
+                keyAlias = "trace-debug"
+                keyPassword = "trace-debug"
+            }
         }
     }
     buildTypes {

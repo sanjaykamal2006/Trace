@@ -5,3 +5,10 @@ local.properties
 *.iml
 .idea/
 .kotlin/
+*.keystore
+*.jks
+keystore.properties
+*.apk
+*.aab
+.env
+.env.*
