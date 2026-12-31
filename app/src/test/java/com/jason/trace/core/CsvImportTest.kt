@@ -58,8 +58,8 @@ class CsvImportTest {
             Account Number,XXXX1234
             Statement Period,01/12/2026 to 29/12/2026
             Date,Narration,Debit,Credit,Balance
-            28/12/2026,Upi-debit-866237517608-SWIGGY,250.00,,4750.00
-            28/12/2026,Upi-credit-646358829744-RAHUL,,500.00,5250.00
+            28/12/2026,Upi-debit-123456789012-SWIGGY,250.00,,4750.00
+            28/12/2026,Upi-credit-123456789013-RAHUL,,500.00,5250.00
             29/12/2026,Interest Cr. For 28-dec-2026,,1.69,5251.69
             29/12/2026,Fund Transfer-credit-ref 631234567890,,2000.00,7251.69
         """.trimIndent()
@@ -80,7 +80,7 @@ class CsvImportTest {
         val csv = """
             Date,Narration,Debit,Credit
             0,Upi-debit-123456789012-OLA,2026122939967474200,
-            28/12/2026,Upi-debit-866237517608-OLA,80.00,
+            28/12/2026,Upi-debit-123456789012-OLA,80.00,
         """.trimIndent()
         val result = CsvImport.parse(csv)
         assertEquals(1, result.rows.size)
@@ -140,5 +140,22 @@ class CsvImportTest {
         assertEquals(Direction.CREDIT, result.rows[0].direction)
         assertEquals(8000L, result.rows[1].amountPaise)
         assertEquals(Direction.DEBIT, result.rows[1].direction)
+    }
+
+    @Test
+    fun `generic narration shapes categorise`() {
+        val csv = """
+            Date,Narration,Debit,Credit
+            01/12/2026,UPI/P2M/123456789012/SWIGGY,250,
+            02/12/2026,NEFT-REF123456-RAHUL SHARMA,500,
+            03/12/2026,POS 1234 DMART,700,
+            04/12/2026,Interest Cr,,1.50
+        """.trimIndent()
+        val result = CsvImport.parse(csv)
+        assertEquals(4, result.rows.size)
+        assertEquals("Food", result.rows[0].category)
+        assertEquals("Transfers", result.rows[1].category)
+        assertEquals("Groceries", result.rows[2].category)
+        assertEquals("Other", result.rows[3].category)
     }
 }

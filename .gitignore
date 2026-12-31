@@ -8,8 +8,8 @@ local.properties
 *.keystore
 *.jks
 keystore.properties
-*.apk
-*.aab
 .env
 .env.*
 google-services.json
+*.apk
+*.aab

@@ -67,13 +67,13 @@ class RealWorldSmsParserTest {
     fun `ICICI debit two-sided with 3-digit account tail`() {
         val parsed = SmsParser.parse(
             "ICICI Bank Acct XX280 debited for Rs 598.10 on 02-Jun-26; Dominos Pizza credited. " +
-                "UPI:207554339160"
+                "UPI:123456789015"
         )
         assertNotNull(parsed)
         assertEquals(59810L, parsed!!.amountPaise)
         assertEquals(Direction.DEBIT, parsed.direction)
         assertEquals("Dominos Pizza", parsed.merchant)
-        assertEquals("207554339160", parsed.utr)
+        assertEquals("123456789015", parsed.utr)
         assertEquals("280", parsed.accountLast4)
     }
 
@@ -224,13 +224,13 @@ class RealWorldSmsParserTest {
     fun `IDFC debit two-sided with RRN ref`() {
         val parsed = SmsParser.parse(
             "Your A/c XX4614 debited by Rs. 1,172.06 on 15/01/26; REDBUS credited. " +
-                "RRN 060649915527. Available balance Rs. 9,134.15. Team IDFC FIRST Bank"
+                "RRN 123456789014. Available balance Rs. 9,134.15. Team IDFC FIRST Bank"
         )
         assertNotNull(parsed)
         assertEquals(117206L, parsed!!.amountPaise)
         assertEquals(Direction.DEBIT, parsed.direction)
         assertEquals("Redbus", parsed.merchant)
-        assertEquals("060649915527", parsed.utr)
+        assertEquals("123456789014", parsed.utr)
         assertEquals("4614", parsed.accountLast4)
     }
 
@@ -240,7 +240,7 @@ class RealWorldSmsParserTest {
     fun `Yes Bank card spent with UPI handle merchant`() {
         val parsed = SmsParser.parse(
             "INR 24.00 spent on YES BANK Card X3349 @UPI_MOHAMMED AKRAM 23-08-2025 11:51:19 am. " +
-                "Avl Lmt INR 212,012.60. SMS BLKCC 3349 to 9840909000 if not you"
+                "Avl Lmt INR 212,012.60. SMS BLKCC 3349 to 9000000000 if not you"
         )
         assertNotNull(parsed)
         assertEquals(2400L, parsed!!.amountPaise)
@@ -272,7 +272,7 @@ class RealWorldSmsParserTest {
     fun `Indian Bank sent with RRN and glued periods`() {
         val parsed = SmsParser.parse(
             "Sent Rs.1,500.00 from A/c *4512 on 17-07-26 to FLIPKART.RRN 213416112188." +
-                "Avl Bal Rs.9585.65.Not you? SMS BLOCK to 9289592895-Indian Bank"
+                "Avl Bal Rs.9585.65.Not you? SMS BLOCK to 9000000001-Indian Bank"
         )
         assertNotNull(parsed)
         assertEquals(150000L, parsed!!.amountPaise)

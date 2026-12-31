@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -14,22 +16,30 @@ android {
         applicationId = "com.jason.trace"
         minSdk = 26 // Android 8.0+, per spec
         targetSdk = 36
-        versionCode = 35
-        versionName = "1.0.0-rc23"
+        versionCode = 38
+        versionName = "1.0.0-rc26"
     }
 
     // Permanent debug signing key stored with the project so every
     // APK updates over the previous one. Without this, each build
     // environment generates a fresh debug key and Android refuses
     // the update (signature mismatch), forcing uninstall + data loss.
-    val debugKeystore = rootProject.file("trace-debug.keystore")
-    if (debugKeystore.exists()) {
-        signingConfigs {
-            getByName("debug") {
-                storeFile = debugKeystore
-                storePassword = "trace-debug"
-                keyAlias = "trace-debug"
-                keyPassword = "trace-debug"
+    signingConfigs {
+        // Signing identity lives in gitignored keystore.properties
+        // (never tracked). Same keystore/alias/password as before,
+        // so APKs still update in place on Jason's phone. A fresh
+        // clone without the file falls back to the standard debug
+        // key and still builds.
+        val ksProps = Properties()
+        val ksFile = rootProject.file("keystore.properties")
+        if (ksFile.exists()) ksFile.inputStream().use { ksProps.load(it) }
+        getByName("debug") {
+            val store = ksProps.getProperty("storeFile")
+            if (store != null && rootProject.file(store).exists()) {
+                storeFile = rootProject.file(store)
+                storePassword = ksProps.getProperty("storePassword")
+                keyAlias = ksProps.getProperty("keyAlias")
+                keyPassword = ksProps.getProperty("keyPassword")
             }
         }
     }

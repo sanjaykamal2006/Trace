@@ -21,7 +21,7 @@ object Categories {
         "Entertainment",
         "Health",
         "Education",
-        "Transfer",
+        "Transfers",
         "Other",
         UNCATEGORISED
     )
@@ -62,6 +62,46 @@ object Categories {
         return UNCATEGORISED
     }
 
+    /**
+     * Categorise using the full SMS/narration text, not only the
+     * extracted merchant. Many bank debits name the merchant only
+     * inside the narration ("UPI/123/SWIGGY", "POS AMAZON") while
+     * extraction returns a person or nothing; searching the whole
+     * text for known merchants/keywords rescues those rows from
+     * Uncategorised. Generic across banks/UPI apps.
+     */
+    fun categoriseFromText(merchant: String?, context: String?): String {
+        val direct = categorise(merchant)
+        if (direct != UNCATEGORISED) return direct
+        if (context.isNullOrBlank()) return UNCATEGORISED
+        val upper = context.uppercase()
+        for ((keyword, category) in merchantDictionary) {
+            if (upper.contains(keyword)) return category
+        }
+        for ((keyword, category) in keywordFallback) {
+            if (upper.contains(keyword)) return category
+        }
+        // Person-to-person rails with no known merchant = a transfer,
+        // not a mystery expense.
+        if (listOf("UPI", "IMPS", "NEFT", "RTGS", "FUND TRANSFER")
+                .any { upper.contains(it) }
+        ) return "Transfers"
+        if (upper.contains("INTEREST") || upper.contains("SALARY") ||
+            upper.contains("CASHBACK") || upper.contains("REWARD")
+        ) return "Other"
+        return UNCATEGORISED
+    }
+
+    /** Known merchant named anywhere in free text, if any. */
+    fun merchantInText(context: String?): String? {
+        if (context.isNullOrBlank()) return null
+        val upper = context.uppercase()
+        for ((keyword, canonical) in canonicalMerchants) {
+            if (upper.contains(keyword)) return canonical
+        }
+        return null
+    }
+
     private val canonicalMerchants: List<Pair<String, String>> = listOf(
         "SWIGGY" to "Swiggy",
         "ZOMATO" to "Zomato",
@@ -84,7 +124,10 @@ object Categories {
         "HOTSTAR" to "JioHotstar",
         "JIOMART" to "JioMart",
         "JIO" to "Jio",
-        "AIRTEL" to "Airtel"
+        "AIRTEL" to "Airtel", "MAKEMYTRIP" to "MakeMyTrip",
+        "REDBUS" to "Redbus", "DMART" to "DMart", "NYKAA" to "Nykaa",
+        "MEESHO" to "Meesho", "NETMEDS" to "Netmeds",
+        "BOOKMYSHOW" to "BookMyShow", "IRCTC" to "IRCTC"
     )
 
     private val merchantDictionary: List<Pair<String, String>> = listOf(
@@ -130,12 +173,55 @@ object Categories {
         "UDEMY" to "Education", "COURSERA" to "Education",
         "UNACADEMY" to "Education", "BYJU" to "Education",
         "COLLEGE" to "Education", "UNIVERSITY" to "Education",
-        "TUITION" to "Education"
+        "TUITION" to "Education",
+        // More food / local eateries
+        "HALDIRAM" to "Food", "BARBEQUE" to "Food", "BIRYANI" to "Food",
+        "CHAI" to "Food", "COFFEE" to "Food", "HOTEL" to "Food",
+        "DHABA" to "Food", "SWEETS" to "Food", "JUICE" to "Food",
+        "EATERY" to "Food", "KITCHEN" to "Food", "FOODS" to "Food",
+        // Groceries / daily needs
+        "MORE SUPERMARKET" to "Groceries", "SPAR" to "Groceries",
+        "NILGIRIS" to "Groceries", "RATNADEEP" to "Groceries",
+        "FRESH" to "Groceries", "SUPERMARKET" to "Groceries",
+        "GENERAL STORE" to "Groceries", "PROVISION" to "Groceries",
+        // Travel / fuel / transport
+        "SHELL" to "Travel", "NAYARA" to "Travel", "ESSAR" to "Travel",
+        "FASTAG" to "Travel", "TOLL" to "Travel", "PARKING" to "Travel",
+        "AIR INDIA" to "Travel", "SPICEJET" to "Travel",
+        "AKASA" to "Travel", "VISTARA" to "Travel",
+        "GOIBIBO" to "Travel", "YATRA" to "Travel", "CLEARTRIP" to "Travel",
+        "OYO" to "Travel", "FABHOTELS" to "Travel",
+        // Shopping
+        "NYKAA" to "Shopping", "AJIO" to "Shopping", "TATACLIQ" to "Shopping",
+        "SNAPDEAL" to "Shopping", "DECATHLON" to "Shopping",
+        "RELIANCE DIGITAL" to "Shopping", "VIJAY SALES" to "Shopping",
+        "IKEA" to "Shopping", "LENSKART" to "Shopping",
+        "FIRSTCRY" to "Shopping", "PEPPERFRY" to "Shopping",
+        // Bills / recharge / utilities
+        "VI " to "Recharge & Bills", "TATA PLAY" to "Recharge & Bills",
+        "DISH TV" to "Recharge & Bills", "ACT FIBERNET" to "Recharge & Bills",
+        "HATHWAY" to "Recharge & Bills", "BESCOM" to "Recharge & Bills",
+        "TNEB" to "Recharge & Bills", "MSEB" to "Recharge & Bills",
+        "GAS" to "Recharge & Bills", "WATER" to "Recharge & Bills",
+        "INSURANCE" to "Recharge & Bills", "LIC" to "Recharge & Bills",
+        "EMI" to "Recharge & Bills", "LOAN" to "Recharge & Bills",
+        // Entertainment
+        "DISNEY" to "Entertainment", "ZEE5" to "Entertainment",
+        "SONYLIV" to "Entertainment", "APPLE" to "Entertainment",
+        "GOOGLE PLAY" to "Entertainment", "STEAM" to "Entertainment",
+        "CINEMA" to "Entertainment", "THEATRE" to "Entertainment",
+        // Health
+        "NETMEDS" to "Health", "PHARMEASY" to "Health",
+        "TATA 1MG" to "Health", "DIAGNOSTIC" to "Health",
+        "DENTAL" to "Health", "OPTICAL" to "Health",
+        // Education
+        "SCHOOL" to "Education", "BOOKS" to "Education",
+        "STATIONERY" to "Education", "EXAM" to "Education"
     )
 
     private val keywordFallback: List<Pair<String, String>> = listOf(
-        "ATM" to "Transfer",
-        "TRANSFER" to "Transfer",
+        "ATM" to "Transfers",
+        "TRANSFER" to "Transfers",
         "TUITION" to "Education",
         "MEDICAL" to "Health"
     )

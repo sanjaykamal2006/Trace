@@ -109,4 +109,14 @@ class CategoryTest {
         assertEquals("499", Money.paiseToEditableText(49900))
         assertEquals("499.50", Money.paiseToEditableText(49950))
     }
+
+    @Test
+    fun `categorise from full narration text`() {
+        assertEquals("Food", Categories.categoriseFromText("(unknown)", "UPI/123456789012/SWIGGY/order"))
+        assertEquals("Groceries", Categories.categoriseFromText("Rahul", "POS BLINKIT BANGALORE"))
+        assertEquals("Transfers", Categories.categoriseFromText("Rahul Sharma", "UPI payment to Rahul Sharma"))
+        assertEquals("Transfers", Categories.categoriseFromText("(unknown)", "IMPS transfer ref 123456"))
+        assertEquals("Other", Categories.categoriseFromText("(unknown)", "Interest credited"))
+        assertEquals("Swiggy", Categories.merchantInText("debited UPI SWIGGY BANGALORE"))
+    }
 }

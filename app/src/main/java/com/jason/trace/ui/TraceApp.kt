@@ -1143,7 +1143,7 @@ private fun BudgetCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${Money.formatPaise(left / daysLeft)}/day safe to spend " +
-                            "· $daysLeft days left",
+                            "· $daysLeft ${if (daysLeft == 1) "day" else "days"} left",
                         color = Color(0xFF2E9E4F),
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium

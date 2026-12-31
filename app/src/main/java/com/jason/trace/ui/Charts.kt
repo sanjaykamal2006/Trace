@@ -230,7 +230,7 @@ fun BudgetGauge(
         label = "budgetGauge"
     )
     Box(
-        modifier = Modifier.fillMaxWidth().height(150.dp),
+        modifier = Modifier.fillMaxWidth().height(158.dp).padding(top = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         Canvas(Modifier.size(width = 240.dp, height = 130.dp)) {

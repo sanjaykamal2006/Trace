@@ -235,7 +235,7 @@ class SmsParserTest {
             SmsSender.isKnownBankOrPaymentSender("BT-SLCBNK-T")
         )
         val parsed = SmsParser.parse(
-            "Received Rs. 1.69 on 29-Dec-26 in your A/c xx0111 via UPI " +
+            "Received Rs. 1.69 on 29-Dec-26 in your A/c xx1234 via UPI " +
                 "(Ref ID. 123456789012). Avl. Bal. Rs. 827.21 - slice"
         )
         assertEquals(Direction.CREDIT, parsed?.direction)

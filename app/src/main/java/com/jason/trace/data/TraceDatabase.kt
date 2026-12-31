@@ -621,11 +621,24 @@ class TraceRepository(
                 }
             }
             if (tx.category == "Uncategorised" &&
-                tx.sourceBody.contains("UPI", ignoreCase = true)
+                tx.sourceBody.isNotBlank()
             ) {
-                dao.updateTransaction(tx.copy(category = "Transfers"))
-                changed++
-                continue
+                val known = com.jason.trace.core.Categories
+                    .merchantInText(tx.sourceBody)
+                val newCategory = com.jason.trace.core.Categories
+                    .categoriseFromText(tx.merchant, tx.sourceBody)
+                if (newCategory != "Uncategorised" || known != null) {
+                    dao.updateTransaction(
+                        tx.copy(
+                            merchant = if (tx.merchant == "(unknown)" &&
+                                known != null
+                            ) known else tx.merchant,
+                            category = newCategory
+                        )
+                    )
+                    changed++
+                    continue
+                }
             }
             if (tx.merchant == "(unknown)" && body.contains("activated on your")) {
                 val merchant = Regex(
@@ -718,7 +731,43 @@ class TraceRepository(
     ): Pair<Int, Int> {
         var imported = 0
         var merged = 0
+        // Statement rows are dated at midnight; the matching SMS has
+        // a real time of day, so the 10-minute SMS dedupe window
+        // would duplicate every transaction already imported from
+        // SMS. Statement-vs-existing dedupe uses a 36-hour window:
+        // same amount + direction + (same merchant, or merchant
+        // unknown/person on either side) = same payment. The
+        // statement row then enriches the existing row's
+        // merchant/category instead of creating a copy.
+        val existing = dao.getVisibleTransactionsSince(0).toMutableList()
         for (row in rows) {
+            val match = existing.firstOrNull { tx ->
+                tx.amountPaise == row.amountPaise &&
+                    tx.direction == row.direction.name &&
+                    kotlin.math.abs(tx.timestampMillis - row.timestampMillis) <=
+                        36L * 60 * 60 * 1000 &&
+                    (tx.merchant.equals(row.merchant, ignoreCase = true) ||
+                        tx.merchant == "(unknown)" ||
+                        row.merchant == "(unknown)" ||
+                        tx.category == "Transfers" ||
+                        row.category == "Transfers")
+            }
+            if (match != null) {
+                val enriched = match.copy(
+                    merchant = if (match.merchant == "(unknown)" &&
+                        row.merchant != "(unknown)"
+                    ) row.merchant else match.merchant,
+                    category = if (match.category == "Uncategorised" &&
+                        row.category != "Uncategorised"
+                    ) row.category else match.category
+                )
+                if (enriched != match) {
+                    dao.updateTransaction(enriched)
+                    existing[existing.indexOf(match)] = enriched
+                }
+                merged++
+                continue
+            }
             val result = insertParsedSms(
                 ParsedSms(
                     amountPaise = row.amountPaise,
@@ -819,8 +868,10 @@ class TraceRepository(
                 amountPaise = parsed.amountPaise,
                 merchant = parsed.merchant ?: "(unknown)",
                 category = categoryOverride ?: categoriseWithMemory(parsed.merchant).let {
-                    if (it == "Uncategorised" && sourceBody.contains("UPI", true))
-                        "Transfers" else it
+                    if (it == "Uncategorised")
+                        com.jason.trace.core.Categories
+                            .categoriseFromText(parsed.merchant, sourceBody)
+                    else it
                 },
                 direction = parsed.direction.name,
                 timestampMillis = timestampMillis,

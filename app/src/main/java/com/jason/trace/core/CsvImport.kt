@@ -130,7 +130,7 @@ object CsvImport {
                     direction = Direction.SELF_TRANSFER
             }
             val category = cell(categoryIdx).ifBlank {
-                Categories.categorise(merchant)
+                Categories.categoriseFromText(merchant, cell(merchantIdx))
             }
             rows += Row(
                 amountPaise = amountPaise,
@@ -166,6 +166,20 @@ object CsvImport {
             "Fund Transfer "
         )
         text = text.replace(Regex("[-/][0-9]{8,}([- /]|$)"), " ")
+        // Generic bank narration shapes:
+        // "UPI/P2M/123456/MERCHANT/..." "POS 1234 MERCHANT"
+        // "NEFT-REF-NAME" "IMPS/P2A/123/NAME" "ACH D- MERCHANT"
+        // "BIL/123/MERCHANT" "MMT/IMPS/123/NAME"
+        text = text.replace(
+            Regex("(?i)^(upi|imps|neft|rtgs|mmt|bil|ach|nach|ecs|pos|ecom|vin)[-/ ]+(p2[am][-/ ]+)?[0-9]{4,}[-/ ]*"),
+            ""
+        )
+        text = text.replace(
+            Regex("(?i)^(neft|imps|rtgs|fund transfer)[-/ ]+(ref\\s*)?[a-z0-9]{6,}[-/ ]*"),
+            ""
+        )
+        text = text.replace(Regex("(?i)\\b(via|thru|through)\\s+(upi|imps|neft)\\b.*$"), "")
+        text = text.replace(Regex("/[0-9]{4,}/"), " ")
         return text.trim().trim('-', '/', ' ')
     }
 
