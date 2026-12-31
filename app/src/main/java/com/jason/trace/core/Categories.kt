@@ -83,8 +83,14 @@ object Categories {
         }
         // Person-to-person rails with no known merchant = a transfer,
         // not a mystery expense.
+        val businessWords = listOf(
+            "STORE", "SHOP", "ENTERPRISES", "TRADERS", "MART",
+            "AGENCY", "SERVICES", "SOLUTIONS", "PVT", "LTD"
+        )
+        val merchantUpper = merchant?.uppercase().orEmpty()
         if (listOf("UPI", "IMPS", "NEFT", "RTGS", "FUND TRANSFER")
-                .any { upper.contains(it) }
+                .any { upper.contains(it) } &&
+            businessWords.none { merchantUpper.contains(it) }
         ) return "Transfers"
         if (upper.contains("INTEREST") || upper.contains("SALARY") ||
             upper.contains("CASHBACK") || upper.contains("REWARD")

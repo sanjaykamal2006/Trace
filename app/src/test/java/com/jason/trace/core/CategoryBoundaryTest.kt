@@ -18,3 +18,4 @@ class CategoryBoundaryTest {
         assertEquals("Uncategorised", Categories.categorise("FRESH"))
     }
 }
+// (parser case in SmsParserTest additions below)

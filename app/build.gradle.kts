@@ -16,8 +16,8 @@ android {
         applicationId = "com.jason.trace"
         minSdk = 26 // Android 8.0+, per spec
         targetSdk = 36
-        versionCode = 42
-        versionName = "1.0.0-rc30"
+        versionCode = 43
+        versionName = "1.0.0-rc31"
     }
 
     // Permanent debug signing key stored with the project so every

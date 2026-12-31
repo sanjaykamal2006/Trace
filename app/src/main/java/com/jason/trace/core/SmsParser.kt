@@ -109,6 +109,7 @@ object SmsParser {
 
     // Ordered: most specific merchant patterns first.
     private val merchantRegexes = listOf(
+        Regex("""UPI\s+payment\s+of\s+Rs\.?\s*[0-9,]+(?:\.[0-9]{1,2})?\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "in favour of NAME" / "beneficiary NAME" / "merchant: NAME"
         Regex("""(?:in favou?r of|beneficiary|merchant)[:\\s]+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+via\\s|\\s+on\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
         // "txn at NAME" / "transaction at NAME" / "payment at NAME"
@@ -175,7 +176,7 @@ object SmsParser {
     )
 
     private val debitWordRegex = Regex(
-        """\b(debited|spent|paid|sent|withdrawn|purchase|deducted|transferred|remitted|transfer\s+to)\b""",
+        """\b(debited|spent|paid|sent|withdrawn|purchase|deducted|transferred|remitted|transfer\s+to|upi\s+payment\s+of)\b""",
         RegexOption.IGNORE_CASE
     )
     private val creditWordRegex = Regex(
