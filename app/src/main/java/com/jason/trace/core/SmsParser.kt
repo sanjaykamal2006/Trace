@@ -100,7 +100,7 @@ object SmsParser {
     // and a bare "@" (VPA handle follows). A decimal point inside a
     // number is NOT a sentence end — the gap pattern below handles it.
     private const val MERCHANT_END =
-        """(?:\s+on\s|\s+via\s|\s+thru\s|\s+using\s|@|;|\s+Ref(?:erence)?(?:\s*No\.?)?\s+[0-9]|\.|,|${'$'})"""
+        """(?:\s+on\s|\s+via\s|\s+from\s|\s+thru\s|\s+using\s|@|;|\s+Ref(?:erence)?(?:\s*No\.?)?\s+[0-9]|\.|,|${'$'})"""
 
     // Gap between a direction verb and the merchant: any characters
     // except a sentence-ending ".", but a "." followed by a digit is
@@ -290,7 +290,7 @@ object SmsParser {
         if (cleaned.all { it.isDigit() || it == ' ' }) return null
         val lower = cleaned.lowercase()
         if (lower.startsWith("rs ") || lower.startsWith("rs.") || lower.contains("a/c") || lower.contains("cash acceptor") ||
-            lower.contains("wallet") || lower.startsWith("your ")
+            (lower == "wallet" || lower.endsWith(" wallet") && lower.contains("paytm")) || lower.startsWith("your ")
         ) return null
         val junk = listOf(
             "your account", "account", "bank", "upi", "ref",
