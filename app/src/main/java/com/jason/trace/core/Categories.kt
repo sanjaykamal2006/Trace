@@ -85,7 +85,7 @@ object Categories {
         // not a mystery expense.
         val businessWords = listOf(
             "STORE", "SHOP", "ENTERPRISES", "TRADERS", "MART",
-            "AGENCY", "SERVICES", "SOLUTIONS", "PVT", "LTD"
+            "AGENCY", "SERVICES", "SERVICE", "SOLUTIONS", "PVT", "LTD"
         )
         val merchantUpper = merchant?.uppercase().orEmpty()
         if (listOf("UPI", "IMPS", "NEFT", "RTGS", "FUND TRANSFER")
@@ -158,7 +158,7 @@ object Categories {
         "MCDONALD" to "Food", "KFC" to "Food", "PIZZA" to "Food",
         "RESTAURANT" to "Food", "CAFE" to "Food", "BAKERY" to "Food",
         // Groceries
-        "BLINKIT" to "Groceries", "ZEPTO" to "Groceries",
+        "BLINKIT" to "Groceries", "DUNZO" to "Groceries", "ZEPTO" to "Groceries",
         "BIGBASKET" to "Groceries", "DMART" to "Groceries",
         "RELIANCE FRESH" to "Groceries", "GROCER" to "Groceries",
         "KIRANA" to "Groceries",
@@ -204,7 +204,7 @@ object Categories {
         "GENERAL STORE" to "Groceries", "PROVISION" to "Groceries",
         // Travel / fuel / transport
         "SHELL" to "Travel", "NAYARA" to "Travel", "ESSAR" to "Travel",
-        "FASTAG" to "Travel", "TOLL" to "Travel", "PARKING" to "Travel",
+        "FASTAG" to "Travel", "BUS" to "Travel", "PORTER" to "Travel", "TOLL" to "Travel", "PARKING" to "Travel",
         "AIR INDIA" to "Travel", "SPICEJET" to "Travel",
         "AKASA" to "Travel", "VISTARA" to "Travel",
         "GOIBIBO" to "Travel", "YATRA" to "Travel", "CLEARTRIP" to "Travel",
@@ -223,7 +223,7 @@ object Categories {
         "GAS BILL" to "Recharge & Bills", "INDANE" to "Recharge & Bills",
         "LPG" to "Recharge & Bills", "WATER BILL" to "Recharge & Bills",
         "INSURANCE" to "Recharge & Bills", "LIC" to "Recharge & Bills",
-        "EMI" to "Recharge & Bills", "LOAN" to "Recharge & Bills",
+        "EMI" to "Recharge & Bills", "BILL PAYMENT" to "Recharge & Bills", "LOAN" to "Recharge & Bills",
         // Entertainment
         "DISNEY" to "Entertainment", "ZEE5" to "Entertainment",
         "SONYLIV" to "Entertainment", "APPLE.COM/BILL" to "Entertainment",

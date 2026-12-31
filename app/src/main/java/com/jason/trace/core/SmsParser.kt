@@ -111,19 +111,19 @@ object SmsParser {
     private val merchantRegexes = listOf(
         Regex("""UPI\s+payment\s+of\s+Rs\.?\s*[0-9,]+(?:\.[0-9]{1,2})?\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "in favour of NAME" / "beneficiary NAME" / "merchant: NAME"
-        Regex("""(?:in favou?r of|beneficiary|merchant)[:\\s]+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+via\\s|\\s+on\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:in favou?r of|beneficiary|merchant)[:\s]+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "txn at NAME" / "transaction at NAME" / "payment at NAME"
-        Regex("""(?:txn|transaction|payment|purchase)\\s+at\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+on\\s|\\s+via\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:txn|transaction|payment|purchase)\s+at\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+via\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "debited for NAME" / "paid for NAME" (subscriptions, bills)
-        Regex("""(?:debited|paid|charged)\\s+for\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+on\\s|\\s+via\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:debited|paid|charged)\s+for\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+via\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "Paid Rs.250 to SWIGGY via UPI" / "payment to NAME"
-        Regex("""(?:paid|payment|sent|transferred)(?:\\s+Rs\\.?\\s*[0-9,]+(?:\\.[0-9]{1,2})?)?\\s+to\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+via\\s|\\s+on\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:paid|payment|sent|transferred)(?:\s+Rs\.?\s*[0-9,]+(?:\.[0-9]{1,2})?)?\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "UPI payment of Rs.250 to NAME" / "towards NAME"
-        Regex("""(?:UPI|IMPS|NEFT)(?:\\s+payment)?$GAP\\b(?:to|towards)\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+via\\s|\\s+on\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:UPI|IMPS|NEFT)(?:\s+payment)?$GAP\b(?:to|towards)\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // Refund merchant: "Refund of INR 599 against your Aqualogica order"
-        Regex("""refund$GAP\\b(?:against|for)(?:\\s+your)?\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+order\\b|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""refund$GAP\b(?:against|for)(?:\s+your)?\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+order\b|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "debited ... at NAME" / "spent at NAME"
-        Regex("""(?:debited|spent|purchase)$GAP\\bat\\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\\s+on\\s|\\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:debited|spent|purchase)$GAP\bat\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // Subscription activation: "Premium 1 Month is successfully
         // activated on your JioHotstar account ... Amount paid:
         // Rs.299.00" — the merchant is the service named before
@@ -289,7 +289,7 @@ object SmsParser {
         if (cleaned.length < 2) return null
         if (cleaned.all { it.isDigit() || it == ' ' }) return null
         val lower = cleaned.lowercase()
-        if (lower.contains("a/c") || lower.contains("cash acceptor") ||
+        if (lower.startsWith("rs ") || lower.startsWith("rs.") || lower.contains("a/c") || lower.contains("cash acceptor") ||
             lower.contains("wallet") || lower.startsWith("your ")
         ) return null
         val junk = listOf(

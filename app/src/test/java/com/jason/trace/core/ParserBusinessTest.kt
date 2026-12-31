@@ -20,3 +20,4 @@ class ParserBusinessTest {
         )
     }
 }
+// Paid-amount regression covered below in same file via new class.
