@@ -419,6 +419,14 @@ class TraceRepository(
     suspend fun rememberMerchantCategory(merchant: String, category: String) {
         if (merchant.isBlank()) return
         putSetting(MerchantMemory.keyFor(merchant), category)
+        // Apply the correction to existing rows from the same
+        // merchant, so fixing one fixes history too.
+        dao.getVisibleTransactionsSince(0)
+            .filter {
+                it.merchant.equals(merchant, ignoreCase = true) &&
+                    it.category != category
+            }
+            .forEach { dao.updateTransaction(it.copy(category = category)) }
     }
 
     suspend fun categoriseWithMemory(merchant: String?): String {

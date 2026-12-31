@@ -49,3 +49,4 @@ class CategorisationMetricsTest {
         assertTrue("wrong=$wrong", wrong == 0)
     }
 }
+// Word-boundary + ambiguous-keyword cases live in DedupeAndCategoryTest.

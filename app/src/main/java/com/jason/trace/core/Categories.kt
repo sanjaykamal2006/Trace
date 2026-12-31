@@ -35,7 +35,7 @@ object Categories {
         if (raw.isNullOrBlank()) return ""
         val upper = raw.uppercase()
         for ((keyword, canonical) in canonicalMerchants) {
-            if (upper.contains(keyword)) return canonical
+            if (matches(upper, keyword)) return canonical
         }
         var cleaned = raw.trim()
             .substringBefore("*")
@@ -54,10 +54,10 @@ object Categories {
         if (merchant.isNullOrBlank()) return UNCATEGORISED
         val upper = merchant.uppercase()
         for ((keyword, category) in merchantDictionary) {
-            if (upper.contains(keyword)) return category
+            if (matches(upper, keyword)) return category
         }
         for ((keyword, category) in keywordFallback) {
-            if (upper.contains(keyword)) return category
+            if (matches(upper, keyword)) return category
         }
         return UNCATEGORISED
     }
@@ -76,10 +76,10 @@ object Categories {
         if (context.isNullOrBlank()) return UNCATEGORISED
         val upper = context.uppercase()
         for ((keyword, category) in merchantDictionary) {
-            if (upper.contains(keyword)) return category
+            if (matches(upper, keyword)) return category
         }
         for ((keyword, category) in keywordFallback) {
-            if (upper.contains(keyword)) return category
+            if (matches(upper, keyword)) return category
         }
         // Person-to-person rails with no known merchant = a transfer,
         // not a mystery expense.
@@ -97,10 +97,21 @@ object Categories {
         if (context.isNullOrBlank()) return null
         val upper = context.uppercase()
         for ((keyword, canonical) in canonicalMerchants) {
-            if (upper.contains(keyword)) return canonical
+            if (matches(upper, keyword)) return canonical
         }
         return null
     }
+
+    /**
+     * Short keywords (OLA, JIO, KFC, EMI) must match on a word
+     * boundary so GOLAM TEA STALL is not Travel via "OLA"; long
+     * merchant names still substring-match SWIGGYBANGALORE.
+     */
+    private fun matches(upper: String, keyword: String): Boolean =
+        if (keyword.length <= 4) {
+            Regex("(?<![A-Z0-9])" + Regex.escape(keyword.trim()) +
+                "(?![A-Z0-9])").containsMatchIn(upper)
+        } else upper.contains(keyword)
 
     private val canonicalMerchants: List<Pair<String, String>> = listOf(
         "SWIGGY" to "Swiggy",
@@ -176,13 +187,14 @@ object Categories {
         "TUITION" to "Education",
         // More food / local eateries
         "HALDIRAM" to "Food", "BARBEQUE" to "Food", "BIRYANI" to "Food",
-        "CHAI" to "Food", "COFFEE" to "Food", "HOTEL" to "Food",
+        "CHAI" to "Food", "COFFEE" to "Food",
         "DHABA" to "Food", "SWEETS" to "Food", "JUICE" to "Food",
+        "HOTEL BOOKING" to "Travel", "RESORT" to "Travel",
         "EATERY" to "Food", "KITCHEN" to "Food", "FOODS" to "Food",
         // Groceries / daily needs
         "MORE SUPERMARKET" to "Groceries", "SPAR" to "Groceries",
         "NILGIRIS" to "Groceries", "RATNADEEP" to "Groceries",
-        "FRESH" to "Groceries", "SUPERMARKET" to "Groceries",
+        "SUPERMARKET" to "Groceries",
         "GENERAL STORE" to "Groceries", "PROVISION" to "Groceries",
         // Travel / fuel / transport
         "SHELL" to "Travel", "NAYARA" to "Travel", "ESSAR" to "Travel",
@@ -202,12 +214,14 @@ object Categories {
         "DISH TV" to "Recharge & Bills", "ACT FIBERNET" to "Recharge & Bills",
         "HATHWAY" to "Recharge & Bills", "BESCOM" to "Recharge & Bills",
         "TNEB" to "Recharge & Bills", "MSEB" to "Recharge & Bills",
-        "GAS" to "Recharge & Bills", "WATER" to "Recharge & Bills",
+        "GAS BILL" to "Recharge & Bills", "INDANE" to "Recharge & Bills",
+        "LPG" to "Recharge & Bills", "WATER BILL" to "Recharge & Bills",
         "INSURANCE" to "Recharge & Bills", "LIC" to "Recharge & Bills",
         "EMI" to "Recharge & Bills", "LOAN" to "Recharge & Bills",
         // Entertainment
         "DISNEY" to "Entertainment", "ZEE5" to "Entertainment",
-        "SONYLIV" to "Entertainment", "APPLE" to "Entertainment",
+        "SONYLIV" to "Entertainment", "APPLE.COM/BILL" to "Entertainment",
+        "APPLE STORE" to "Shopping",
         "GOOGLE PLAY" to "Entertainment", "STEAM" to "Entertainment",
         "CINEMA" to "Entertainment", "THEATRE" to "Entertainment",
         // Health

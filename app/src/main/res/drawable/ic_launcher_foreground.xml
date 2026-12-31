@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Trace icon: a cream trace line with the green accent dot, on warm charcoal. -->
+<!-- Trace icon: a white trace line with lime accent dot, on near-black. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,11 +8,11 @@
     <path
         android:pathData="M18,74 L38,74 L50,38 L62,74 L76,74"
         android:strokeWidth="7"
-        android:strokeColor="#F6F1E7"
+        android:strokeColor="#FAFAF8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
         android:pathData="M84,74 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
-        android:fillColor="#3ECF9B" />
+        android:fillColor="#9FE870" />
 </vector>

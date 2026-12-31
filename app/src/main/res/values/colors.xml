@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Warm paper, matching Theme.kt light background. -->
-    <color name="trace_window_background">#F6F1E7</color>
+    <color name="trace_window_background">#FAFAF8</color>
 </resources>
