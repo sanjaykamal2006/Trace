@@ -326,6 +326,9 @@ internal fun AboutScreen(
     val themeMode by repository
         .observeSetting(TraceDatabase.KEY_THEME_MODE)
         .collectAsState(initial = null)
+    val dynamicPref by repository
+        .observeSetting(TraceDatabase.KEY_DYNAMIC_COLOR)
+        .collectAsState(initial = null)
     var alertsOn by remember { mutableStateOf(true) }
     var lastBackupAt by remember { mutableStateOf<Long?>(null) }
     var lastAutoBackupAt by remember { mutableStateOf<Long?>(null) }
@@ -580,6 +583,25 @@ internal fun AboutScreen(
                     label = { it.second },
                     onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Pixel wallpaper colors (Material You)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        PixelSwitch(
+                            checked = dynamicPref != "false",
+                            onCheckedChange = { enabled ->
+                                scope.launch { repository.setDynamicColorEnabled(enabled) }
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -1936,7 +1958,7 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
             Text(
                 ".",
                 style = MaterialTheme.typography.displayLarge,
-                color = TraceLime
+                color = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(Modifier.height(12.dp))

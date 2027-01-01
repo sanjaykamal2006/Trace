@@ -1,5 +1,6 @@
 package com.jason.trace.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -7,15 +8,23 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jason.trace.R
 
 /**
  * Trace Android 16-18 Pixel Expressive theme.
@@ -140,73 +149,126 @@ object CategoryColors {
             ?: spare[kotlin.math.abs(category.hashCode()) % spare.size]
 }
 
+@OptIn(ExperimentalTextApi::class)
+val TraceFontFamily = FontFamily(
+    Font(
+        resId = R.font.plus_jakarta_sans,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.plus_jakarta_sans,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.plus_jakarta_sans,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+    ),
+    Font(
+        resId = R.font.plus_jakarta_sans,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
 private val TraceTypography = Typography(
     displayLarge = TextStyle(
-        fontSize = 44.sp,
+        fontFamily = TraceFontFamily,
+        fontSize = 42.sp,
         lineHeight = 48.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.3).sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 34.sp,
         lineHeight = 40.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.8).sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontSize = 31.sp,
+        fontFamily = TraceFontFamily,
+        fontSize = 30.sp,
         lineHeight = 37.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.6).sp
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp
     ),
     headlineMedium = TextStyle(
-        fontSize = 26.sp,
+        fontFamily = TraceFontFamily,
+        fontSize = 25.sp,
         lineHeight = 32.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.4).sp
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp
     ),
     headlineSmall = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.3).sp
+        fontWeight = FontWeight.Medium
     ),
     titleLarge = TextStyle(
-        fontSize = 21.sp,
-        lineHeight = 27.sp,
-        fontWeight = FontWeight.ExtraBold,
+        fontFamily = TraceFontFamily,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 17.sp,
         lineHeight = 24.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 15.sp,
         lineHeight = 21.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.SemiBold
     ),
-    bodyLarge = TextStyle(fontSize = 16.5.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontFeatureSettings = "tnum"),
-    bodySmall = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+    bodyLarge = TextStyle(
+        fontFamily = TraceFontFamily,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.1.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = TraceFontFamily,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    bodySmall = TextStyle(
+        fontFamily = TraceFontFamily,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.Normal,
+        fontFeatureSettings = "tnum"
+    ),
     labelLarge = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 14.5.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.Medium
     ),
     labelMedium = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 13.sp,
         lineHeight = 17.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Medium
     ),
     labelSmall = TextStyle(
+        fontFamily = TraceFontFamily,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.Medium
     )
 )
 
@@ -215,18 +277,28 @@ private val TraceShapes = Shapes(
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(26.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TraceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context)
+            else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
     CompositionLocalProvider(LocalTraceDarkTheme provides darkTheme) {
         MaterialExpressiveTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+            colorScheme = colorScheme,
             typography = TraceTypography,
             shapes = TraceShapes,
             content = content

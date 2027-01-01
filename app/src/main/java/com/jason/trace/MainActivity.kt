@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
             val themeMode by repository
                 .observeSetting(TraceDatabase.KEY_THEME_MODE)
                 .collectAsState(initial = null)
+            val dynamicPref by repository
+                .observeSetting(TraceDatabase.KEY_DYNAMIC_COLOR)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
+            val dynamicColor = dynamicPref != "false"
             SideEffect {
                 if (appLock == "true") {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -53,7 +57,7 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-            TraceTheme(darkTheme = dark) {
+            TraceTheme(darkTheme = dark, dynamicColor = dynamicColor) {
                 TraceApp(repository)
             }
         }

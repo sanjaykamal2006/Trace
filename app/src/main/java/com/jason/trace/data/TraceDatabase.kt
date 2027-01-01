@@ -343,6 +343,7 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
         const val KEY_BUDGET_ALERT_SENT = "budget_alert_sent"
         const val KEY_THEME_MODE = "theme_mode" // system | light | dark
+        const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
         const val KEY_PROFILE_NAME = "profile_name"
         const val KEY_PROFILE_BIO = "profile_bio"
         const val KEY_PROFILE_PHOTO = "profile_photo_uri"
@@ -560,6 +561,9 @@ class TraceRepository(
 
     suspend fun setThemeMode(mode: String) =
         putSetting(TraceDatabase.KEY_THEME_MODE, mode)
+
+    suspend fun setDynamicColorEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_DYNAMIC_COLOR, enabled.toString())
 
     suspend fun setProfile(name: String, bio: String) {
         putSetting(TraceDatabase.KEY_PROFILE_NAME, name)

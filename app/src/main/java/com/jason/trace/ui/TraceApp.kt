@@ -473,7 +473,7 @@ fun TraceApp(repository: TraceRepository) {
                                         Text(
                                             ".",
                                             style = MaterialTheme.typography.headlineMedium,
-                                            color = TraceLime
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -1542,7 +1542,7 @@ private fun BudgetCard(
     val dark = LocalTraceDarkTheme.current
     val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
     val cardText = MaterialTheme.colorScheme.onSurface
-    val accent = TraceLime
+    val accent = MaterialTheme.colorScheme.primary
     val warningColor = if (dark) BudgetWarningDark else BudgetWarning
     val warningBg = if (dark) BudgetWarningBgDark else BudgetWarningBg
     val overColor = if (dark) BudgetOverDark else BudgetOver

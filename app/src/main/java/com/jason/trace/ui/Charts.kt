@@ -219,7 +219,7 @@ fun DailySpendBarsCard(
                             .background(
                                 when {
                                     amount <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
-                                    index == highlightIndex -> TraceLime
+                                    index == highlightIndex -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
                                 }
                             )

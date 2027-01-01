@@ -144,12 +144,28 @@ fun OnboardingScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Trace", style = MaterialTheme.typography.headlineLarge)
-                Text(".", style = MaterialTheme.typography.headlineLarge, color = TraceLime)
+                Text(".", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             }
-            TextButton(
-                onClick = { onFinish(null, smsGranted) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(if (isReplay) "Close" else "Skip setup")
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        "${page + 1} of ${pageMeta.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                TextButton(
+                    onClick = { onFinish(null, smsGranted) }
+                ) {
+                    Text(if (isReplay) "Close" else "Skip")
+                }
             }
         }
 
@@ -171,46 +187,31 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Spacer(Modifier.height(4.dp))
+                ExpressivePolygonBadge(
+                    size = 68.dp,
+                    vertices = lobes,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    ExpressivePolygonBadge(
-                        size = 56.dp,
-                        vertices = lobes,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ) {
-                        TraceVectorIcon(kind = icon, size = 24.dp)
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            tag,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
+                    TraceVectorIcon(kind = icon, size = 28.dp)
                 }
 
                 when (currentPage) {
                     0 -> {
                         Text(
                             "Every ₹ expense in one private vault",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold
+                            style = MaterialTheme.typography.headlineLarge
                         )
                         Text(
-                            "No account, no cloud, and zero ads. Trace stays on your phone and handles everything from daily UPI pings to bank PDFs.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "No account, no cloud, zero ads. Everything runs on your phone—from daily UPI alerts to bank PDFs.",
+                            style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Spacer(Modifier.height(2.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             val highlights = listOf(
                                 Triple(TraceIconKind.SMS, "SMS & 90-day history", "Auto-parses HDFC, SBI, ICICI, Axis, Slice & UPI SMS; ignores OTPs and promos."),
                                 Triple(TraceIconKind.MAIL, "App & email alerts", "Catches GPay, PhonePe, Paytm, and sub-₹500 email alerts via Notifications or direct IMAP."),
@@ -223,7 +224,7 @@ fun OnboardingScreen(
                                     shape = segmentedShape(idx, highlights.size),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Box(Modifier.padding(12.dp)) {
+                                    Box(Modifier.padding(16.dp)) {
                                         PixelPrefRow(icon = ic, title = title, subtitle = desc)
                                     }
                                 }
@@ -234,12 +235,11 @@ fun OnboardingScreen(
                     1 -> {
                         Text(
                             "Connect auto-capture",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold
+                            style = MaterialTheme.typography.headlineLarge
                         )
                         Text(
                             "Pick any sources you want below. You can change these anytime in Profile.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -406,13 +406,12 @@ fun OnboardingScreen(
 
                     else -> {
                         Text(
-                            "Month-wise budget & ready to go",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold
+                            "Month-wise budget & ready",
+                            style = MaterialTheme.typography.headlineLarge
                         )
                         Text(
                             "Every month runs from the 1st to month-end (e.g. Jan 1–31, Dec 1–31, Nov 1–30). When you import 90 days of SMS, you can switch between all imported months cleanly on Home.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
