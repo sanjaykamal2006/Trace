@@ -417,8 +417,8 @@ class TraceRepository(
 
     /** Remember the user's category for a merchant (slice 9). */
     suspend fun rememberMerchantCategory(merchant: String, category: String) {
-        if (merchant.isBlank()) return
-        putSetting(MerchantMemory.keyFor(merchant), category)
+        if (MerchantMemory.isSentinel(merchant)) return
+        putSetting(MerchantMemory.keyFor(merchant!!), category)
         // Apply the correction to existing rows from the same
         // merchant, so fixing one fixes history too.
         dao.getVisibleTransactionsSince(0)
@@ -430,8 +430,8 @@ class TraceRepository(
     }
 
     suspend fun categoriseWithMemory(merchant: String?): String {
-        if (!merchant.isNullOrBlank()) {
-            dao.getSetting(MerchantMemory.keyFor(merchant))?.let { return it }
+        if (!MerchantMemory.isSentinel(merchant)) {
+            dao.getSetting(MerchantMemory.keyFor(merchant!!))?.let { return it }
         }
         return Categories.categorise(merchant)
     }
@@ -653,7 +653,7 @@ class TraceRepository(
                     "activated on your\\s+([A-Za-z0-9 &.'*-]{2,40}?)\\s+account",
                     RegexOption.IGNORE_CASE
                 ).find(tx.sourceBody)?.groupValues?.get(1)?.trim()
-                if (!merchant.isNullOrBlank()) {
+                if (!MerchantMemory.isSentinel(merchant)) {
                     val normalised =
                         com.jason.trace.core.Categories.normaliseMerchant(merchant)
                     dao.updateTransaction(
@@ -754,11 +754,15 @@ class TraceRepository(
                     tx.direction == row.direction.name &&
                     kotlin.math.abs(tx.timestampMillis - row.timestampMillis) <=
                         36L * 60 * 60 * 1000 &&
+                    // Merchant must match (normalised/containment)
+                    // or be unknown on one side. Transfers category
+                    // alone never merges: two people, same amount,
+                    // same day are two payments.
                     (tx.merchant.equals(row.merchant, ignoreCase = true) ||
-                        tx.merchant == "(unknown)" ||
-                        row.merchant == "(unknown)" ||
-                        tx.category == "Transfers" ||
-                        row.category == "Transfers")
+                        tx.merchant.contains(row.merchant, ignoreCase = true) ||
+                        row.merchant.contains(tx.merchant, ignoreCase = true) ||
+                        MerchantMemory.isSentinel(tx.merchant) ||
+                        MerchantMemory.isSentinel(row.merchant))
             }
             if (match != null) {
                 val enriched = match.copy(

@@ -29,7 +29,8 @@ object Insights {
         limit: Int = 5
     ): List<MerchantTotal> {
         val inMonth = transactions.filter { inMonth(it, year, month) }
-        return inMonth.groupBy { it.merchant }
+        return inMonth.filter { !MerchantMemory.isSentinel(it.merchant) }
+            .groupBy { it.merchant }
             .map { (merchant, txs) ->
                 MerchantTotal(
                     merchant,
@@ -67,7 +68,8 @@ object Insights {
      */
     fun recurring(transactions: List<TxSnapshot>): List<Recurring> {
         val debits = transactions.filter { it.direction == Direction.DEBIT }
-        return debits.groupBy { it.merchant.lowercase() }
+        return debits.filter { !MerchantMemory.isSentinel(it.merchant) }
+            .groupBy { it.merchant.lowercase() }
             .mapNotNull { (_, txs) ->
                 if (txs.size < 3) return@mapNotNull null
                 val months = txs.map { monthKey(it.timestampMillis) }.distinct()

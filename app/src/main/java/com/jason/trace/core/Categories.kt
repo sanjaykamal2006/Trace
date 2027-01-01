@@ -85,7 +85,7 @@ object Categories {
         // not a mystery expense.
         val businessWords = listOf(
             "STORE", "SHOP", "ENTERPRISES", "TRADERS", "MART",
-            "AGENCY", "SERVICES", "SERVICE", "SOLUTIONS", "PVT", "LTD"
+            "AGENCY", "SERVICES", "SERVICE", "COMPANY", "MATTRESS", "SOLUTIONS", "PVT", "LTD"
         )
         val merchantUpper = merchant?.uppercase().orEmpty()
         if (listOf("UPI", "IMPS", "NEFT", "RTGS", "FUND TRANSFER")
@@ -156,7 +156,7 @@ object Categories {
         // Food
         "SWIGGY" to "Food", "ZOMATO" to "Food", "DOMINOS" to "Food",
         "MCDONALD" to "Food", "KFC" to "Food", "PIZZA" to "Food",
-        "RESTAURANT" to "Food", "CAFE" to "Food", "BAKERY" to "Food",
+        "RESTAURANT" to "Food", "CAFE" to "Food", "BAKERY" to "Food", "BURGER" to "Food",
         // Groceries
         "BLINKIT" to "Groceries", "DUNZO" to "Groceries", "ZEPTO" to "Groceries",
         "BIGBASKET" to "Groceries", "DMART" to "Groceries",
@@ -164,7 +164,7 @@ object Categories {
         "KIRANA" to "Groceries",
         // Travel
         "OLA" to "Travel", "UBER" to "Travel", "RAPIDO" to "Travel",
-        "IRCTC" to "Travel", "METRO" to "Travel", "PETROL" to "Travel",
+        "IRCTC" to "Travel", "METRO" to "Travel", "TAXI" to "Travel", "TRAIN" to "Travel", "CAB" to "Travel", "PETROL" to "Travel",
         "HPCL" to "Travel", "IOCL" to "Travel", "INDIAN OIL" to "Travel",
         "BHARAT PETROLEUM" to "Travel", "REDBUS" to "Travel",
         "MAKEMYTRIP" to "Travel", "INDIGO" to "Travel",
@@ -190,7 +190,7 @@ object Categories {
         "UDEMY" to "Education", "COURSERA" to "Education",
         "UNACADEMY" to "Education", "BYJU" to "Education",
         "COLLEGE" to "Education", "UNIVERSITY" to "Education",
-        "TUITION" to "Education",
+        "TUITION" to "Education", "ACADEMY" to "Education", "INSTITUTE" to "Education", "SCHOOL" to "Education",
         // More food / local eateries
         "HALDIRAM" to "Food", "BARBEQUE" to "Food", "BIRYANI" to "Food",
         "CHAI" to "Food", "COFFEE" to "Food",
@@ -227,7 +227,7 @@ object Categories {
         // Entertainment
         "DISNEY" to "Entertainment", "ZEE5" to "Entertainment",
         "SONYLIV" to "Entertainment", "APPLE.COM/BILL" to "Entertainment",
-        "APPLE STORE" to "Shopping",
+        "APPLE STORE" to "Shopping", "FASHION" to "Shopping", "RENT" to "Other", "URBAN LADDER" to "Shopping", "THYROCARE" to "Health", "AUTO RICKSHAW" to "Travel", "JIOSAAVN" to "Entertainment", "SAAVN" to "Entertainment",
         "GOOGLE PLAY" to "Entertainment", "STEAM" to "Entertainment",
         "CINEMA" to "Entertainment", "THEATRE" to "Entertainment",
         // Health
@@ -242,7 +242,7 @@ object Categories {
     private val keywordFallback: List<Pair<String, String>> = listOf(
         "ATM" to "Transfers",
         "TRANSFER" to "Transfers",
-        "TUITION" to "Education",
+        "TUITION" to "Education", "ACADEMY" to "Education", "INSTITUTE" to "Education", "SCHOOL" to "Education",
         "MEDICAL" to "Health"
     )
 }

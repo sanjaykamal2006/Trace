@@ -301,7 +301,15 @@ object CsvExport {
      * RFC 4180 escaping: a field containing a comma, quote or newline
      * is wrapped in double quotes, and quotes inside are doubled.
      */
-    fun escape(field: String): String =
+    fun escape(field: String): String {
+        // Formula injection: = + - @ at start executes in
+        // Excel/Sheets; leading apostrophe neutralises.
+        val safe = if (field.firstOrNull() in listOf('=', '+', '-', '@', '\t', '\r'))
+            "'" + field else field
+        return escapeRaw(safe)
+    }
+
+    private fun escapeRaw(field: String): String =
         if (field.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
             "\"" + field.replace("\"", "\"\"") + "\""
         } else {

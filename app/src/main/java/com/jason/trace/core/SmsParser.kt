@@ -38,7 +38,7 @@ object SmsParser {
 
     private val ignorePhrases = listOf(
         "otp", "one time password", "one-time password",
-        "failed", "declined", "unsuccessful", "cancelled", "canceled",
+        "collect request", "failed", "declined", "unsuccessful", "cancelled", "canceled",
         "could not be processed", "transaction declined",
         "do not share", "never share",
         // Not a completed transaction: a debit that hasn't happened yet.

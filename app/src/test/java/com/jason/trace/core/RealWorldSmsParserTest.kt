@@ -23,7 +23,7 @@ class RealWorldSmsParserTest {
     fun `SBI UPI debit has no currency marker`() {
         val parsed = SmsParser.parse(
             "Dear UPI user A/C X1001 debited by 305.0 on date 08Oct25 trf to AAHARA CAFE " +
-                "Refno 100000000001 If not u? call-18001234567 for other services-9223766666-SBI"
+                "Refno 100000000001 If not u? call-18001234567 for other services-9000000001-SBI"
         )
         assertNotNull(parsed)
         assertEquals(30500L, parsed!!.amountPaise)
@@ -240,7 +240,7 @@ class RealWorldSmsParserTest {
     fun `Yes Bank card spent with UPI handle merchant`() {
         val parsed = SmsParser.parse(
             "INR 24.00 spent on YES BANK Card X3349 @UPI_MOHAMMED AKRAM 23-08-2025 11:51:19 am. " +
-                "Avl Lmt INR 212,012.60. SMS BLKCC 3349 to 9000000000 if not you"
+                "Avl Lmt INR 212,012.60. SMS BLKCC 3349 to 9000000001 if not you"
         )
         assertNotNull(parsed)
         assertEquals(2400L, parsed!!.amountPaise)

@@ -9,6 +9,18 @@ object MerchantMemory {
 
     private const val PREFIX = "merchant_category:"
 
+    /** Placeholder merchants that must never be learned/applied. */
+    fun isSentinel(merchant: String?): Boolean {
+        if (merchant.isNullOrBlank()) return true
+        val cleaned = merchant.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+        if (cleaned.isEmpty()) return true
+        return cleaned in setOf(
+            "unknown", "na", "n a", "upi", "null", "none",
+            "payment", "transaction", "bank", "account"
+        )
+    }
+
     fun keyFor(merchant: String): String =
         PREFIX + merchant.lowercase()
             .replace(Regex("[^a-z0-9]+"), " ")

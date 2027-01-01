@@ -58,8 +58,12 @@ object Dedupe {
             return DedupeDecision.NOT_DUPLICATE
         }
 
-        val merchantA = Categories.normaliseMerchant(a.merchant)
-        val merchantB = Categories.normaliseMerchant(b.merchant)
+        fun realMerchant(raw: String?): String =
+            Categories.normaliseMerchant(raw)
+                .takeUnless { MerchantMemory.isSentinel(it) }
+                .orEmpty()
+        val merchantA = realMerchant(a.merchant)
+        val merchantB = realMerchant(b.merchant)
         if (merchantA.isNotBlank() && merchantB.isNotBlank()) {
             return if (merchantA.equals(merchantB, ignoreCase = true)) {
                 DedupeDecision.DUPLICATE_MATCH

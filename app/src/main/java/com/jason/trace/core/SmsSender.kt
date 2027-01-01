@@ -32,14 +32,15 @@ object SmsSender {
         "UPIACT",
         // UPI apps / wallets
         "GPAY", "GOOGLEPAY", "PHONEPE", "PHONPE", "PAYTM", "BHIM", "AMAZONPAY",
-        "MOBIKWIK", "FREECHARGE", "PAYZAPP", "JIO", "AIRTEL",
+        "MOBIKWIK", "FREECHARGE", "PAYZAPP", // bare JIO/AIRTEL removed:
+        // JD-JIOMRT-S shopping matched as payment sender
         // Slice (SLCBNK), Tide, City Union Bank — Jason's actual
         // senders, found via rc13 import diagnostics (203 in review)
         "SLCBNK", "SLICE", "TIDE", "CUBANK", "CITYUNION",
         // Small finance + payments banks
         "AUBANK", "AUFIN", "EQUITAS", "UJJIVAN", "ESAF", "SURYODAY",
         "UTKARSH", "JANABANK", "FINCARE", "NSDL", "FINO", "IPPB",
-        "AIRTELPAY", "JIOPAY", "PAYTMPAY",
+        "AIRTELPAY", "JIOPAY", "JIOHTT", "JIOHOTSTAR", "PAYTMPAY",
         // Foreign / other private banks in India
         "DBS", "HSBC", "CITI", "STANCHART", "SCBANK", "DEUTSCHE",
         "BARCLAYS", "CSBBANK", "DHANLAXMI", "KVB", "KARUR", "LVB",
@@ -59,12 +60,25 @@ object SmsSender {
         // offer, not money received. Never treat "-P" as a
         // transaction sender, even when the brand keyword matches.
         if (sender.trim().uppercase().endsWith("-P")) return false
-        val cleaned = sender.uppercase().filter { it.isLetterOrDigit() }
-        if (knownKeywords.any { cleaned.contains(it) }) return true
-        // Pattern fallback: any DLT sender naming itself a bank or
-        // UPI rail (…BNK, …BANK, …UPI) is a transaction sender,
-        // even if that exact bank is not in the list above.
-        return cleaned.contains("BNK") || cleaned.contains("BANK") ||
-            cleaned.contains("UPI")
+        // Anchored DLT code: XX-CODE-S/T. Keyword must be the code
+        // or code = keyword + banking suffix, so HDFCSHOP and
+        // JIOMRT do not pass as payment senders.
+        val parts = sender.trim().uppercase().split("-")
+            .map { it.filter { c -> c.isLetterOrDigit() } }
+            .filter { it.isNotEmpty() }
+        val code = when {
+            parts.size >= 3 -> parts[1]
+            parts.size == 2 && parts[0].length == 2 -> parts[1]
+            parts.size == 2 -> parts[0]
+            else -> parts.firstOrNull() ?: return false
+        }
+        val suffixes = listOf("BK", "BNK", "BANK", "UPI", "PAY", "PF", "SMS")
+        if (knownKeywords.any { kw ->
+                code == kw || (code.startsWith(kw) &&
+                    code.removePrefix(kw) in suffixes)
+            }
+        ) return true
+        return code.endsWith("BNK") || code.endsWith("BANK") ||
+            code.endsWith("UPI")
     }
 }

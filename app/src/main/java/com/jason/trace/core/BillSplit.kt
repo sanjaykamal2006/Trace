@@ -71,7 +71,13 @@ object BillSplit {
         val result = linkedMapOf<String, Long>()
         shares.forEachIndexed { index, share ->
             if (!settled[index] && share.amountPaise != 0L) {
-                val key = share.personName.trim()
+                // Case/space-insensitive grouping, first display
+                // name kept: Rahul / rahul / " Rahul " are one person.
+                val display = share.personName.trim()
+                    .replace(Regex("\\s+"), " ")
+                val key = result.keys.firstOrNull {
+                    it.equals(display, ignoreCase = true)
+                } ?: display
                 result[key] = (result[key] ?: 0L) + share.amountPaise
             }
         }

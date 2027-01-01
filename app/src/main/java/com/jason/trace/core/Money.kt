@@ -22,8 +22,12 @@ object Money {
             .replace(Regex("(?i)\\s*(dr|cr)\\.?$"), "")
             .trim().trim('(', ')')
         if (cleaned.isEmpty()) return null
+        // Strict decimal only: toDoubleOrNull accepts NaN/Infinity/
+        // 1e5, and NaN.roundToLong() throws — a statement cell
+        // "NaN" must skip cleanly, not crash the import.
+        if (!Regex("""^[0-9]+(\.[0-9]{1,2})?$""").matches(cleaned)) return null
         val value = cleaned.toDoubleOrNull() ?: return null
-        if (value <= 0.0) return null
+        if (!value.isFinite() || value <= 0.0 || value > 1e12) return null
         return (value * 100.0).roundToLong()
     }
 

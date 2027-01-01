@@ -22,14 +22,33 @@ object XlsxImport {
 
     fun parse(bytes: ByteArray): CsvImport.Result {
         val entries = mutableMapOf<String, String>()
+        var entryCount = 0
+        var totalBytes = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var entry = zip.nextEntry
-            while (entry != null) {
+            while (entry != null && entryCount < 200 && totalBytes <= 40 * 1024 * 1024) {
+                entryCount++
                 val name = entry.name
                 if (name == "xl/sharedStrings.xml" ||
                     name.startsWith("xl/worksheets/sheet")
                 ) {
-                    entries[name] = zip.readBytes().toString(Charsets.UTF_8)
+                    // Streamed 20MB decompressed cap per entry:
+                    // a zip bomb drops oversized, never crashes.
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    var n = zip.read(buf)
+                    while (n > 0) {
+                        total += n
+                        if (total > 20 * 1024 * 1024) break
+                        out.write(buf, 0, n)
+                        n = zip.read(buf)
+                    }
+                    totalBytes += total
+                    if (total <= 20 * 1024 * 1024 && totalBytes <= 40 * 1024 * 1024) {
+                        entries[name] =
+                            out.toByteArray().toString(Charsets.UTF_8)
+                    }
                 }
                 entry = zip.nextEntry
             }

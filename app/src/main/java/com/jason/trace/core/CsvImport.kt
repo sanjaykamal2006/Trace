@@ -107,7 +107,14 @@ object CsvImport {
                     direction = Direction.CREDIT
                 }
                 rawAmount.isNotBlank() -> {
-                    val negative = rawAmount.trim().startsWith("-")
+                    val trimmed = rawAmount.trim()
+                    // Accounting negative "(250.00)", trailing Dr =
+                    // debit; trailing Cr = credit; "-" = debit.
+                    val negative = trimmed.startsWith("-") ||
+                        (trimmed.startsWith("(") && trimmed.endsWith(")")) ||
+                        trimmed.endsWith(" Dr", ignoreCase = true) ||
+                        trimmed.endsWith("Dr", ignoreCase = true) &&
+                            !trimmed.endsWith("Cr", ignoreCase = true)
                     amountPaise = Money.parseRupeesToPaise(
                         rawAmount.replace("-", "")
                     )

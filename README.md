@@ -35,7 +35,11 @@ data anywhere. No account, no cloud, no ads, no analytics.
 
 Kotlin + Jetpack Compose, Room, minSdk 26, compile/targetSdk 36.
 SQLCipher 4.5.4 is vendored in `app/libs/` (BSD-style licence,
-Zetetic). Unit tests: `./gradlew testDebugUnitTest` (128 tests).
+Zetetic), SHA-256
+`b7e2c945b9a34c366826330c2af51800ef399c13dbf7ea02229c6aedb176978b`.
+Gradle wrapper jar SHA-256
+`498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17`.
+Unit tests: `./gradlew testDebugUnitTest` (160 tests).
 Release: `./gradlew bundleRelease` (unsigned until a signing key is
 configured — see Play Store pack).
 
