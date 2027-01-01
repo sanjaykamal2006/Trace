@@ -66,6 +66,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,6 +77,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -2522,14 +2527,54 @@ internal fun EmailInboxesSheet(
                         )
                     }
                     if (showGuide) {
-                        selectedPreset.steps.forEachIndexed { idx, step ->
-                            Text(
-                                "${idx + 1}. $step",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        val setupUrl = selectedPreset.setupUrl
+                        val urlMatchRegex = remember {
+                            Regex("""(?:myaccount\.google\.com/apppasswords|account\.live\.com/proofs/AppPassword|login\.yahoo\.com/account/security|account\.apple\.com)""")
                         }
-                        selectedPreset.setupUrl?.let { url ->
+                        val linkColor = MaterialTheme.colorScheme.primary
+                        selectedPreset.steps.forEachIndexed { idx, step ->
+                            val fullText = "${idx + 1}. $step"
+                            val match = if (setupUrl != null) urlMatchRegex.find(fullText) else null
+                            if (match != null && setupUrl != null) {
+                                val annotated = buildAnnotatedString {
+                                    append(fullText.substring(0, match.range.first))
+                                    withLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "setup_url",
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = linkColor,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textDecoration = TextDecoration.Underline
+                                                )
+                                            ),
+                                            linkInteractionListener = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, Uri.parse(setupUrl))
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    ) {
+                                        append(match.value)
+                                    }
+                                    append(fullText.substring(match.range.last + 1))
+                                }
+                                Text(
+                                    text = annotated,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    fullText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        setupUrl?.let { url ->
                             ExpressiveTonalPillButton(
                                 onClick = {
                                     runCatching {

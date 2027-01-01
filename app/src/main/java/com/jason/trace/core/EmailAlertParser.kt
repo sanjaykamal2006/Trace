@@ -40,7 +40,7 @@ object EmailPresets {
             setupButtonLabel = "Open Google App Passwords",
             steps = listOf(
                 "Turn on 2-Step Verification on your Google Account if it isn't on yet.",
-                "Tap 'Open Google App Passwords' below, type 'Trace', and tap Create.",
+                "Open myaccount.google.com/apppasswords, type 'Trace', and tap Create.",
                 "Copy the 16-letter code Google shows and tap Paste below (spaces are removed automatically)."
             )
         ),
@@ -54,7 +54,7 @@ object EmailPresets {
             setupButtonLabel = "Open Microsoft Security",
             steps = listOf(
                 "Sign in to Microsoft Account Security and make sure 2-step verification is on.",
-                "Tap 'Open Microsoft Security' to create a new App Password.",
+                "Open account.live.com/proofs/AppPassword to create a new App Password.",
                 "Paste the generated password below (don't use your regular Microsoft login password)."
             )
         ),
@@ -67,7 +67,7 @@ object EmailPresets {
             setupUrl = "https://login.yahoo.com/account/security",
             setupButtonLabel = "Open Yahoo Account Security",
             steps = listOf(
-                "Tap 'Open Yahoo Account Security' and turn on 2-step verification.",
+                "Open login.yahoo.com/account/security and turn on 2-step verification.",
                 "Tap 'Generate app password', select 'Other app', and name it Trace.",
                 "Copy the 16-letter password and tap Paste below."
             )
@@ -81,7 +81,7 @@ object EmailPresets {
             setupUrl = "https://account.apple.com/account/manage",
             setupButtonLabel = "Open Apple Account",
             steps = listOf(
-                "Tap 'Open Apple Account' and open Sign-In & Security → App-Specific Passwords.",
+                "Open account.apple.com and go to Sign-In & Security → App-Specific Passwords.",
                 "Create a password labeled 'Trace'.",
                 "Copy the code and tap Paste below."
             )
