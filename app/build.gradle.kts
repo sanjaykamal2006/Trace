@@ -16,24 +16,17 @@ android {
         applicationId = "com.jason.trace"
         minSdk = 26 // Android 8.0+, per spec
         targetSdk = 36
-        versionCode = 62
-        versionName = "1.0.0-rc50"
+        versionCode = 63
+        versionName = "1.0.0"
     }
 
-    // Permanent debug signing key stored with the project so every
-    // APK updates over the previous one. Without this, each build
-    // environment generates a fresh debug key and Android refuses
-    // the update (signature mismatch), forcing uninstall + data loss.
+    // Release signing configuration reads gitignored keystore.properties.
+    // Falls back to debug signing on a fresh clone without local secrets.
     signingConfigs {
-        // Signing identity lives in gitignored keystore.properties
-        // (never tracked). Same keystore/alias/password as before,
-        // so APKs still update in place on Jason's phone. A fresh
-        // clone without the file falls back to the standard debug
-        // key and still builds.
         val ksProps = Properties()
         val ksFile = rootProject.file("keystore.properties")
         if (ksFile.exists()) ksFile.inputStream().use { ksProps.load(it) }
-        getByName("debug") {
+        create("release") {
             val store = ksProps.getProperty("storeFile")
             if (store != null && rootProject.file(store).exists()) {
                 storeFile = rootProject.file(store)
@@ -47,7 +40,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            val relConfig = signingConfigs.getByName("release")
+            signingConfig = if (relConfig.storeFile != null) relConfig else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
