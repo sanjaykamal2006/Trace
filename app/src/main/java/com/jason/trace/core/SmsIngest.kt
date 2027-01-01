@@ -57,6 +57,7 @@ object SmsIngest {
         }
         val parsed = SmsParser.parse(body)
         if (parsed != null) return SmsOutcome.Parsed(parsed)
+        if (SmsParser.isForeignTransaction(body)) return SmsOutcome.NeedsReview
 
         val lower = body.lowercase()
         val hasAmount = amountRegex.containsMatchIn(body)

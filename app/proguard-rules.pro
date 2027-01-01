@@ -2,9 +2,19 @@
 -keep class net.sqlcipher.** { *; }
 -keep class net.sqlcipher.database.** { *; }
 
-# Room entities, DAOs, and core offline models
+# PdfBox-Android + BouncyCastle PDF decryption
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class org.bouncycastle.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn org.bouncycastle.**
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+
+# Room entities, DAOs, WorkManager workers, and core offline models
 -keep class com.jason.trace.data.** { *; }
 -keep class com.jason.trace.core.** { *; }
+-keep class com.jason.trace.email.** { *; }
+-keep class com.jason.trace.backup.** { *; }
 
 # Suppress optional JNI / sun.misc warnings in SQLCipher AAR
 -dontwarn net.sqlcipher.**

@@ -195,25 +195,59 @@ object SmsParser {
         // keep the processed one.
         val refundInitiated = lower.contains("refund") &&
             lower.contains("initiated") && lower.contains("will reflect")
-        return refundInitiated ||
-            ignorePhrases.any { lower.contains(it) } ||
-            foreignCurrencyRegex.containsMatchIn(body)
+        return refundInitiated || ignorePhrases.any { lower.contains(it) }
     }
+
+    /** True when a transaction SMS only names a foreign currency amount
+     *  without an INR transaction amount (so SmsIngest routes it to Review). */
+    fun isForeignTransaction(body: String): Boolean {
+        if (isIgnorable(body)) return false
+        val stripped = stripBalanceTail(body)
+        val hasForeign = foreignCurrencyRegex.containsMatchIn(body)
+        val hasInrAmount = (amountRegex.find(stripped) ?: bareAmountRegex.find(stripped)) != null
+        val lower = body.lowercase()
+        return hasForeign && !hasInrAmount &&
+            (debitWordRegex.containsMatchIn(lower) || creditWordRegex.containsMatchIn(lower))
+    }
+
+    private val balanceTailRegex = Regex(
+        """\b(?:Avl\.?\s*(?:Bal|Limit|Lmt)|Available\s*(?:Bal|Balance|Limit)|Curr\.?\s*Bal|Bal(?:ance)?\s*(?:is|:))\b.*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun stripBalanceTail(text: String): String =
+        text.replace(balanceTailRegex, " ").trim()
+
+    fun isCreditCardBillPayment(lower: String): Boolean =
+        Regex(
+            """\b(?:credit\s+card\s+bill|cc\s+bill|card\s+bill\s+payment|payment\s+(?:for|towards)\s+(?:your\s+)?(?:[a-z]+\s+)?credit\s+card|credit\s+card\s+(?:payment|dues)|cred\.club)\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(lower)
+
+    fun isAtmWithdrawal(lower: String): Boolean =
+        Regex("""\b(?:atm\s*(?:wdl|withdrawal|cash|txn)?|atw\b|cash\s+withdrawal)\b""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(lower)
 
     fun parse(body: String): ParsedSms? {
         val text = body.trim()
         if (text.isEmpty()) return null
         val lower = text.lowercase()
 
-        // OTPs, failed/cancelled payments, foreign-currency spends and
-        // future ("will be debited") notices: ignore completely (spec).
+        // OTPs, failed/cancelled payments and future ("will be debited")
+        // notices: ignore completely (spec).
         if (isIgnorable(text)) return null
 
-        val amountMatch = amountRegex.find(text) ?: bareAmountRegex.find(text)
+        // Strip trailing Avl Limit / Balance clauses so foreign-currency
+        // SMS never mistake "Avl Limit: INR 17,95,899.53" for a spend.
+        val transactionText = stripBalanceTail(text)
+        val amountMatch = amountRegex.find(transactionText) ?: bareAmountRegex.find(transactionText)
             ?: return null
         val amountPaise = Money.parseRupeesToPaise(amountMatch.groupValues[1]) ?: return null
 
-        val direction = detectDirection(lower) ?: return null
+        var direction = detectDirection(lower) ?: return null
+        if (direction == Direction.DEBIT && isCreditCardBillPayment(lower)) {
+            direction = Direction.SELF_TRANSFER
+        }
 
         var merchant = merchantRegexes.firstNotNullOfOrNull { regex ->
             regex.find(text)?.groupValues?.get(1)?.let { cleanMerchant(it) }
@@ -221,6 +255,9 @@ object SmsParser {
         // A cash deposit names the machine, not a merchant:
         // "... from Cash Acceptor Machine R0807030 at MAIN ROAD ..."
         if (lower.contains("cash acceptor")) merchant = null
+        if (isAtmWithdrawal(lower) && (merchant == null || merchant.equals("ATM", ignoreCase = true))) {
+            merchant = "ATM Cash Withdrawal"
+        }
 
         val utr = utrRegex.find(text)?.groupValues?.get(1)
             ?.uppercase()
@@ -235,6 +272,7 @@ object SmsParser {
             // Card first: a RuPay credit-card UPI payment ("Card X3349
             // @UPI_MOHAMMED AKRAM") mentions both UPI and the card —
             // the card is the funding instrument.
+            isAtmWithdrawal(lower) -> "ATM"
             lower.contains("card") -> "CARD"
             lower.contains("upi") -> "UPI"
             lower.contains("imps") -> "IMPS"

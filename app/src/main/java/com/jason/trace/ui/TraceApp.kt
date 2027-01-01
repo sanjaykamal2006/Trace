@@ -87,6 +87,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1506,7 +1507,8 @@ private fun TransactionRow(
                 Text(
                     "${tx.category} · ${direction.label} · $date" +
                         (if (tx.mergedCount > 0) " · merged ×${tx.mergedCount}" else "") +
-                        (if (tx.manuallyEdited) " · edited" else ""),
+                        (if (tx.manuallyEdited) " · edited" else "") +
+                        (if (tx.receiptUri.isNotBlank()) " · receipt" else ""),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
@@ -1966,7 +1968,35 @@ private fun AddEditScreen(
     var timestampMillis by remember(existing?.id) {
         mutableStateOf(existing?.timestampMillis ?: System.currentTimeMillis())
     }
+    var receiptUri by remember(existing?.id) {
+        mutableStateOf(existing?.receiptUri ?: "")
+    }
     val context = LocalContext.current
+    val receiptPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            receiptUri = uri.toString()
+        }
+    }
+    val receiptBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = receiptUri
+    ) {
+        value = if (receiptUri.isBlank()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                context.contentResolver.openInputStream(Uri.parse(receiptUri))?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
 
     val allCategories = Categories.builtIn + customCategories.map { it.name }
 
@@ -2267,6 +2297,51 @@ private fun AddEditScreen(
             }
         }
 
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SectionLabel("Receipt photo (optional)")
+                if (receiptBitmap != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = receiptBitmap!!,
+                        contentDescription = "Attached receipt",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ExpressiveTonalPillButton(
+                        onClick = { receiptPicker.launch(arrayOf("image/*")) },
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        TraceVectorIcon(kind = TraceIconKind.RECEIPT, size = 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (receiptUri.isBlank()) "Attach receipt" else "Change photo")
+                    }
+                    if (receiptUri.isNotBlank()) {
+                        ExpressiveDangerTonalButton(
+                            onClick = { receiptUri = "" },
+                            modifier = Modifier.height(46.dp)
+                        ) { Text("Remove") }
+                    }
+                }
+            }
+        }
+
         error?.let {
             Text(
                 it,
@@ -2295,7 +2370,8 @@ private fun AddEditScreen(
                                 direction = direction.name,
                                 timestampMillis = timestampMillis,
                                 note = note.trim(),
-                                source = "MANUAL"
+                                source = "MANUAL",
+                                receiptUri = receiptUri
                             )
                         )
                     } else {
@@ -2307,6 +2383,7 @@ private fun AddEditScreen(
                                 direction = direction.name,
                                 timestampMillis = timestampMillis,
                                 note = note.trim(),
+                                receiptUri = receiptUri,
                                 manuallyEdited = existing.manuallyEdited ||
                                     paise != existing.amountPaise
                             )

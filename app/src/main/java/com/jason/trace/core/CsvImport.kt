@@ -18,7 +18,8 @@ object CsvImport {
         val category: String,
         val direction: Direction,
         val timestampMillis: Long,
-        val note: String
+        val note: String,
+        val utr: String? = null
     )
 
     data class Result(val rows: List<Row>, val skipped: Int, val skipReason: String = "")
@@ -33,22 +34,25 @@ object CsvImport {
     )
 
     fun parse(csv: String): Result {
-        val lines = splitLines(csv).filter { it.isNotBlank() }
+        val cleanedCsv = csv.trimStart('\uFEFF')
+        val lines = splitLines(cleanedCsv).filter { it.isNotBlank() }
         if (lines.isEmpty()) return Result(emptyList(), 0)
+        val delimiter = detectDelimiter(lines)
         // Bank statements have preamble rows (account holder, account
         // number, period) before the real header. Find the header
         // row: contains a date column plus a money/narration column.
-        val headerIndex = lines.take(25).indexOfFirst { line ->
-            val cells = splitRow(line).map { it.trim().lowercase() }
+        val headerIndex = lines.take(120).indexOfFirst { line ->
+            val cells = splitRow(line, delimiter).map { it.trim().lowercase() }
             cells.any { it.contains("date") } && cells.any {
                 it.contains("debit") || it.contains("credit") ||
                     it.contains("amount") || it.contains("narration") ||
                     it.contains("description") || it.contains("particulars") ||
-                    it.contains("details")
+                    it.contains("details") || it.contains("withdrawal") ||
+                    it.contains("deposit")
             }
         }
         val headerLine = if (headerIndex >= 0) lines[headerIndex] else lines.first()
-        val header = splitRow(headerLine).map { it.trim().lowercase() }
+        val header = splitRow(headerLine, delimiter).map { it.trim().lowercase() }
         val hasHeader = headerIndex >= 0 || header.any {
             it.contains("date") || it.contains("amount") ||
                 it.contains("merchant") || it.contains("description") ||
@@ -69,8 +73,9 @@ object CsvImport {
         val debitIdx = indexOf("debit", "withdrawal")
         val creditIdx = indexOf("credit", "deposit")
         val categoryIdx = indexOf("category")
-        val typeIdx = indexOf("type", "direction")
+        val typeIdx = indexOf("type", "direction", "dr/cr", "cr/dr")
         val noteIdx = indexOf("note")
+        val refIdx = indexOf("utr", "ref", "chq", "cheque")
 
         val rows = mutableListOf<Row>()
         var skipped = 0
@@ -80,7 +85,7 @@ object CsvImport {
             else -> lines
         }
         for (line in dataLines) {
-            val cells = splitRow(line)
+            val cells = splitRow(line, delimiter)
             fun cell(idx: Int): String =
                 if (idx in cells.indices) cells[idx].trim() else ""
 
@@ -89,7 +94,13 @@ object CsvImport {
                 skipped++
                 continue
             }
-            val merchant = cleanNarration(cell(merchantIdx))
+            val rawMerchant = cell(merchantIdx)
+            val cleanedMerchant = cleanNarration(rawMerchant)
+                .let {
+                    if (it.isBlank() && SmsParser.isAtmWithdrawal(rawMerchant.lowercase())) {
+                        "ATM Cash Withdrawal"
+                    } else it
+                }
                 .ifBlank { "(unknown)" }
 
             var direction = Direction.DEBIT
@@ -98,11 +109,11 @@ object CsvImport {
             val credit = Money.parseRupeesToPaise(cell(creditIdx))
             val rawAmount = cell(amountIdx)
             when {
-                debit != null -> {
+                debit != null && debit > 0 -> {
                     amountPaise = debit
                     direction = Direction.DEBIT
                 }
-                credit != null -> {
+                credit != null && credit > 0 -> {
                     amountPaise = credit
                     direction = Direction.CREDIT
                 }
@@ -113,8 +124,8 @@ object CsvImport {
                     val negative = trimmed.startsWith("-") ||
                         (trimmed.startsWith("(") && trimmed.endsWith(")")) ||
                         trimmed.endsWith(" Dr", ignoreCase = true) ||
-                        trimmed.endsWith("Dr", ignoreCase = true) &&
-                            !trimmed.endsWith("Cr", ignoreCase = true)
+                        (trimmed.endsWith("Dr", ignoreCase = true) &&
+                            !trimmed.endsWith("Cr", ignoreCase = true))
                     amountPaise = Money.parseRupeesToPaise(
                         rawAmount.replace("-", "")
                     )
@@ -136,16 +147,29 @@ object CsvImport {
                 "self-transfer", "self transfer", "transfer" ->
                     direction = Direction.SELF_TRANSFER
             }
+            if (direction == Direction.DEBIT && SmsParser.isCreditCardBillPayment(rawMerchant.lowercase())) {
+                direction = Direction.SELF_TRANSFER
+            }
+            val utr = extractUtr(cell(refIdx), rawMerchant)
             val category = cell(categoryIdx).ifBlank {
-                Categories.categoriseFromText(merchant, cell(merchantIdx))
+                Categories.categoriseFromText(cleanedMerchant, rawMerchant)
+            }
+            val baseNote = cell(noteIdx)
+            val note = when {
+                baseNote.isNotBlank() -> baseNote
+                direction == Direction.SELF_TRANSFER && SmsParser.isCreditCardBillPayment(rawMerchant.lowercase()) ->
+                    "Credit card bill payment (auto-transfer)"
+                SmsParser.isAtmWithdrawal(rawMerchant.lowercase()) -> "ATM cash withdrawal"
+                else -> ""
             }
             rows += Row(
                 amountPaise = amountPaise,
-                merchant = Categories.normaliseMerchant(merchant),
+                merchant = Categories.normaliseMerchant(cleanedMerchant),
                 category = category,
                 direction = direction,
                 timestampMillis = timestamp,
-                note = cell(noteIdx)
+                note = note,
+                utr = utr
             )
         }
         return Result(
@@ -265,8 +289,40 @@ object CsvImport {
         return lines
     }
 
-    /** Split one CSV row, respecting quoted commas and "" escapes. */
-    private fun splitRow(line: String): List<String> {
+    private fun extractUtr(refCell: String, narration: String): String? {
+        val direct = refCell.trim().uppercase()
+        if (direct.length in 8..22 && direct.any { it.isDigit() } && direct.all { it.isLetterOrDigit() }) {
+            return direct
+        }
+        val utrMatch = Regex("""(?:UTR|RRN|Ref)[:\s/.-]*([A-Z0-9]{8,22})""", RegexOption.IGNORE_CASE)
+            .find("$refCell $narration")?.groupValues?.get(1)
+            ?.uppercase()?.takeIf { it.any { c -> c.isDigit() } }
+        if (utrMatch != null) return utrMatch
+        return Regex("""(?:UPI/(?:P2[AM]/)?|IMPS/|NEFT/)([0-9]{9,22})""", RegexOption.IGNORE_CASE)
+            .find(narration)?.groupValues?.get(1)
+    }
+
+    private fun detectDelimiter(lines: List<String>): Char {
+        val sample = lines.take(40)
+        val candidates = listOf(',', ';', '\t', '|')
+        for (sep in candidates) {
+            val headerMatch = sample.any { line ->
+                val parts = splitRow(line, sep).map { it.trim().lowercase() }
+                parts.size >= 3 && parts.any { it.contains("date") } && parts.any {
+                    it.contains("debit") || it.contains("credit") ||
+                        it.contains("amount") || it.contains("narration") ||
+                        it.contains("description") || it.contains("particulars")
+                }
+            }
+            if (headerMatch) return sep
+        }
+        return candidates.maxByOrNull { sep ->
+            sample.sumOf { line -> splitRow(line, sep).size.coerceAtLeast(1) }
+        } ?: ','
+    }
+
+    /** Split one CSV/delimited row, respecting quoted delimiters and "" escapes. */
+    private fun splitRow(line: String, delimiter: Char = ','): List<String> {
         val cells = mutableListOf<String>()
         val current = StringBuilder()
         var inQuotes = false
@@ -279,7 +335,7 @@ object CsvImport {
                     i++
                 }
                 c == '"' -> inQuotes = !inQuotes
-                c == ',' && !inQuotes -> {
+                c == delimiter && !inQuotes -> {
                     cells += current.toString()
                     current.clear()
                 }

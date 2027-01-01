@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Trace manifest.
-  - Still NO INTERNET permission: Trace physically cannot send data anywhere.
+  - INTERNET: used ONLY when the user adds an IMAP email account
+    for direct device-to-mail bank alert syncing (zero backend,
+    zero analytics, zero telemetry).
   - RECEIVE_SMS: new transaction SMS arrive live (SmsReceiver).
   - READ_SMS: 90-day history import on first launch / from Settings.
-    Both are gated behind the 3-screen in-app disclosure (onboarding)
-    that appears before the permission prompt, per the spec.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <!-- Slice 5 app lock: fingerprint prompt (normal permission, no prompt to user). -->

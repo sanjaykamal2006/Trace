@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.jason.trace.backup.AutoBackupWorker
 import com.jason.trace.core.BackupCodec
 import com.jason.trace.core.BackupCrypto
 import com.jason.trace.core.BackupData
@@ -74,9 +77,15 @@ import com.jason.trace.core.BillSplit
 import com.jason.trace.core.CsvExport
 import com.jason.trace.core.CsvImport
 import com.jason.trace.core.Direction
+import com.jason.trace.core.EmailPresets
+import com.jason.trace.core.ImapAccount
 import com.jason.trace.core.Money
+import com.jason.trace.core.PdfStatementImport
 import com.jason.trace.core.TxSnapshot
+import com.jason.trace.core.XlsImport
 import com.jason.trace.core.XlsxImport
+import com.jason.trace.email.EmailSyncWorker
+import com.jason.trace.email.ImapSyncClient
 import com.jason.trace.data.TraceDatabase
 import com.jason.trace.data.TraceRepository
 import com.jason.trace.data.TransactionEntity
@@ -255,13 +264,30 @@ internal fun AboutScreen(
     var pendingRestore by remember { mutableStateOf<BackupData?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
+    var pendingPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pdfWrongPassword by remember { mutableStateOf(false) }
+    var emailNotifOn by remember { mutableStateOf(false) }
+    var autoBackupOn by remember { mutableStateOf(false) }
+    var imapAccounts by remember { mutableStateOf<List<ImapAccount>>(emptyList()) }
+    var showEmailInboxesSheet by remember { mutableStateOf(false) }
+    var emailSyncBusy by remember { mutableStateOf(false) }
+    var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         alertsOn = repository.isBudgetAlertsEnabled()
+        emailNotifOn = repository.isEmailNotificationsEnabled()
+        autoBackupOn = repository.isAutoBackupEnabled()
+        imapAccounts = repository.getImapAccounts()
         lastBackupAt = repository.lastBackupAt()
         backupLoaded = true
     }
 
+    fun isBatteryUnrestricted(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    var batteryUnrestricted by remember { mutableStateOf(isBatteryUnrestricted()) }
     var listenerOn by remember {
         mutableStateOf(
             NotificationManagerCompat
@@ -277,6 +303,7 @@ internal fun AboutScreen(
                 listenerOn = NotificationManagerCompat
                     .getEnabledListenerPackages(context)
                     .contains(context.packageName)
+                batteryUnrestricted = isBatteryUnrestricted()
             }
         }
         owner.lifecycle.addObserver(observer)
@@ -324,10 +351,34 @@ internal fun AboutScreen(
                 Toast.makeText(context, "Could not read that file", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            val parsed = if (XlsxImport.isXlsx(bytes)) {
-                XlsxImport.parse(bytes)
-            } else {
-                CsvImport.parse(bytes.toString(Charsets.UTF_8))
+            if (PdfStatementImport.isPdf(bytes)) {
+                when (val pdfOutcome = withContext(Dispatchers.IO) {
+                    PdfStatementImport.parsePdf(context, bytes, null)
+                }) {
+                    is PdfStatementImport.Outcome.NeedsPassword,
+                    is PdfStatementImport.Outcome.WrongPassword -> {
+                        pendingPdfBytes = bytes
+                        pdfWrongPassword = false
+                    }
+                    is PdfStatementImport.Outcome.Error -> {
+                        Toast.makeText(context, pdfOutcome.message, Toast.LENGTH_LONG).show()
+                    }
+                    is PdfStatementImport.Outcome.Parsed -> {
+                        val (imported, merged) = repository.importCsvRows(pdfOutcome.result.rows)
+                        Toast.makeText(
+                            context,
+                            "PDF import: $imported added, $merged merged, " +
+                                "${pdfOutcome.result.skipped} skipped",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                return@launch
+            }
+            val parsed = when {
+                XlsxImport.isXlsx(bytes) -> XlsxImport.parse(bytes)
+                XlsImport.isHtmlTable(bytes) || XlsImport.isBinaryXls(bytes) -> XlsImport.parse(bytes)
+                else -> CsvImport.parse(bytes.toString(Charsets.UTF_8))
             }
             val (imported, merged) = repository.importCsvRows(parsed.rows)
             Toast.makeText(
@@ -440,7 +491,7 @@ internal fun AboutScreen(
         Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
             SectionLabel("Auto-tracking")
         }
-        val autoCount = if (pendingReviewCount > 0) 3 else 2
+        val autoCount = if (pendingReviewCount > 0) 5 else 4
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -550,10 +601,70 @@ internal fun AboutScreen(
                 }
             }
 
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, autoCount),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.MAIL,
+                        title = "Mail app notifications",
+                        subtitle = if (emailNotifOn) {
+                            "Status: On — reads bank alerts from Gmail / Outlook / Mail notifications"
+                        } else {
+                            "Status: Off — optional fallback for sub-₹500 email alerts"
+                        },
+                        trailing = {
+                            PixelSwitch(
+                                checked = emailNotifOn,
+                                onCheckedChange = { enabled ->
+                                    emailNotifOn = enabled
+                                    scope.launch { repository.setEmailNotificationsEnabled(enabled) }
+                                    if (enabled && !listenerOn) {
+                                        context.startActivity(
+                                            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(3, autoCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(3, autoCount))
+                    .clickable { showEmailInboxesSheet = true }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.MAIL,
+                        title = "Email bank sync (IMAP)",
+                        subtitle = if (imapAccounts.isEmpty()) {
+                            "0 inboxes · Sync Gmail, Outlook or Yahoo directly on-device"
+                        } else {
+                            "${imapAccounts.size} inbox(es) configured · Syncs sub-₹500 alerts every 15m"
+                        },
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
             if (pendingReviewCount > 0) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = segmentedShape(2, autoCount),
+                    shape = segmentedShape(4, autoCount),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(segmentedShape(2, autoCount))
@@ -588,7 +699,7 @@ internal fun AboutScreen(
         Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
             SectionLabel("Your data")
         }
-        val dataCount = if (backupOverdue) 6 else 5
+        val dataCount = if (backupOverdue) 7 else 6
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -632,8 +743,8 @@ internal fun AboutScreen(
                 Box(Modifier.padding(14.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.UPLOAD_FILE,
-                        title = "Import statement (CSV / XLSX)",
-                        subtitle = "Auto-deduplicates against existing ledger rows",
+                        title = "Import statement (CSV / Excel / PDF)",
+                        subtitle = "Supports CSV, XLSX, XLS & password-protected PDFs",
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -695,11 +806,52 @@ internal fun AboutScreen(
                 }
             }
 
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(4, dataCount),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.BACKUP,
+                        title = "Auto daily backup",
+                        subtitle = if (autoBackupOn) {
+                            "Encrypted daily snapshot saved on this phone"
+                        } else {
+                            "Schedule an automatic daily encrypted .tracebackup"
+                        },
+                        trailing = {
+                            PixelSwitch(
+                                checked = autoBackupOn,
+                                onCheckedChange = { enabled ->
+                                    autoBackupOn = enabled
+                                    scope.launch {
+                                        repository.setAutoBackupEnabled(enabled)
+                                        AutoBackupWorker.scheduleOrCancel(context, enabled)
+                                        if (enabled) {
+                                            withContext(Dispatchers.IO) {
+                                                AutoBackupWorker.runNow(context, repository)
+                                            }
+                                            lastBackupAt = System.currentTimeMillis()
+                                            Toast.makeText(
+                                                context,
+                                                "Auto backup enabled & snapshot saved",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
             if (backupOverdue) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = segmentedShape(4, dataCount),
+                    shape = segmentedShape(5, dataCount),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(Modifier.padding(14.dp)) {
@@ -718,7 +870,7 @@ internal fun AboutScreen(
                 }
             }
 
-            val deleteIdx = if (backupOverdue) 5 else 4
+            val deleteIdx = if (backupOverdue) 6 else 5
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = segmentedShape(deleteIdx, dataCount),
@@ -776,7 +928,7 @@ internal fun AboutScreen(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, 2),
+                shape = segmentedShape(0, 3),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.padding(14.dp)) {
@@ -801,7 +953,7 @@ internal fun AboutScreen(
             }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, 2),
+                shape = segmentedShape(1, 3),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(Modifier.padding(14.dp)) {
@@ -818,6 +970,48 @@ internal fun AboutScreen(
                     )
                 }
             }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 3))
+                    .clickable {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }.onFailure {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                )
+                            }
+                        }
+                    }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SHIELD,
+                        title = "Background reliability",
+                        subtitle = if (batteryUnrestricted) {
+                            "Unrestricted — OS won't sleep SMS/notification listeners"
+                        } else {
+                            "Tap to allow unrestricted battery so alerts aren't delayed"
+                        },
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -829,13 +1023,109 @@ internal fun AboutScreen(
             Box(Modifier.padding(14.dp)) {
                 PixelPrefRow(
                     icon = TraceIconKind.SHIELD,
-                    title = "Trace · 100% Offline APK",
-                    subtitle = "SQLCipher encrypted DB · 0 analytics · No internet permission"
+                    title = "Trace · Local-first APK",
+                    subtitle = "SQLCipher encrypted DB · 0 analytics · Direct IMAP only if configured"
                 )
             }
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (pendingPdfBytes != null) {
+        PasswordDialog(
+            title = "Unlock bank statement PDF",
+            body = if (pdfWrongPassword) {
+                "Incorrect password — try again (banks often use DOB DDMMYYYY or Customer ID)."
+            } else {
+                "This PDF is password-protected. Your password stays on this phone."
+            },
+            confirmField = false,
+            confirmLabel = "Import PDF",
+            onDismiss = {
+                pendingPdfBytes = null
+                pdfWrongPassword = false
+            },
+            onConfirm = { pw ->
+                val bytes = pendingPdfBytes ?: return@PasswordDialog
+                scope.launch {
+                    when (val pdfOutcome = withContext(Dispatchers.IO) {
+                        PdfStatementImport.parsePdf(context, bytes, pw)
+                    }) {
+                        is PdfStatementImport.Outcome.WrongPassword,
+                        is PdfStatementImport.Outcome.NeedsPassword -> {
+                            pdfWrongPassword = true
+                        }
+                        is PdfStatementImport.Outcome.Error -> {
+                            pendingPdfBytes = null
+                            pdfWrongPassword = false
+                            Toast.makeText(context, pdfOutcome.message, Toast.LENGTH_LONG).show()
+                        }
+                        is PdfStatementImport.Outcome.Parsed -> {
+                            pendingPdfBytes = null
+                            pdfWrongPassword = false
+                            val (imported, merged) = repository.importCsvRows(pdfOutcome.result.rows)
+                            Toast.makeText(
+                                context,
+                                "PDF import: $imported added, $merged merged, " +
+                                    "${pdfOutcome.result.skipped} skipped",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (showEmailInboxesSheet) {
+        EmailInboxesSheet(
+            accounts = imapAccounts,
+            busy = emailSyncBusy,
+            status = emailSyncStatus,
+            onDismiss = {
+                showEmailInboxesSheet = false
+                emailSyncStatus = null
+            },
+            onAddAccount = { candidate ->
+                scope.launch {
+                    emailSyncBusy = true
+                    emailSyncStatus = "Testing TLS connection to ${candidate.host}…"
+                    val test = withContext(Dispatchers.IO) { ImapSyncClient.testConnection(candidate) }
+                    if (test.isSuccess) {
+                        val updated = imapAccounts + candidate
+                        repository.saveImapAccounts(updated)
+                        imapAccounts = updated
+                        EmailSyncWorker.scheduleOrCancel(context, true)
+                        emailSyncStatus = "Connected (${test.getOrNull()} msgs in INBOX). Syncing…"
+                        val (count, err) = withContext(Dispatchers.IO) { repository.syncAllImapAccounts() }
+                        imapAccounts = repository.getImapAccounts()
+                        emailSyncStatus = err ?: "Synced! $count new transaction(s) added."
+                    } else {
+                        emailSyncStatus = test.exceptionOrNull()?.message ?: "Could not connect"
+                    }
+                    emailSyncBusy = false
+                }
+            },
+            onRemoveAccount = { id ->
+                scope.launch {
+                    val updated = imapAccounts.filterNot { it.id == id }
+                    repository.saveImapAccounts(updated)
+                    imapAccounts = updated
+                    EmailSyncWorker.scheduleOrCancel(context, updated.isNotEmpty())
+                }
+            },
+            onSyncNow = {
+                scope.launch {
+                    emailSyncBusy = true
+                    emailSyncStatus = "Checking configured inboxes…"
+                    val (count, err) = withContext(Dispatchers.IO) { repository.syncAllImapAccounts() }
+                    imapAccounts = repository.getImapAccounts()
+                    emailSyncStatus = err ?: "Done — $count new transaction(s) added."
+                    emailSyncBusy = false
+                }
+            }
+        )
     }
 
     if (confirmClear) {
@@ -1569,6 +1859,194 @@ private fun ProfileCard(repository: TraceRepository) {
                     },
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                 ) { Text("Save") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmailInboxesSheet(
+    accounts: List<ImapAccount>,
+    busy: Boolean,
+    status: String?,
+    onDismiss: () -> Unit,
+    onAddAccount: (ImapAccount) -> Unit,
+    onRemoveAccount: (String) -> Unit,
+    onSyncNow: () -> Unit
+) {
+    var selectedPreset by remember { mutableStateOf(EmailPresets.all.first()) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var customHost by remember { mutableStateOf("") }
+    var customPort by remember { mutableStateOf("993") }
+
+    PixelBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Email bank sync (IMAP)",
+        subtitle = "Connects directly from your phone to your mail server to fetch sub-₹500 bank & UPI alerts. Credentials stay encrypted in SQLCipher."
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (accounts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    accounts.forEachIndexed { idx, acct ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = segmentedShape(idx, accounts.size),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        acct.email,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "${acct.provider} · ${acct.host}:${acct.port}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { onRemoveAccount(acct.id) },
+                                    enabled = !busy
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+                ExpressiveTonalPillButton(
+                    onClick = onSyncNow,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("Sync all inboxes now") }
+            }
+
+            SectionLabel("Add inbox")
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                items(EmailPresets.all) { preset ->
+                    FilterChip(
+                        selected = selectedPreset.name == preset.name,
+                        onClick = { selectedPreset = preset },
+                        shape = RoundedCornerShape(50),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
+                        label = {
+                            Text(
+                                preset.name,
+                                fontWeight = if (selectedPreset.name == preset.name)
+                                    FontWeight.Bold else FontWeight.SemiBold
+                            )
+                        }
+                    )
+                }
+            }
+            Text(
+                selectedPreset.hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            PixelTonalTextField(
+                value = email,
+                onValueChange = { email = it },
+                placeholder = "Email address",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth()
+            )
+            PixelTonalTextField(
+                value = password,
+                onValueChange = { password = it },
+                placeholder = "App password (not normal login password)",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (selectedPreset.name == "Custom") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelTonalTextField(
+                        value = customHost,
+                        onValueChange = { customHost = it },
+                        placeholder = "imap.example.com",
+                        modifier = Modifier.weight(2f)
+                    )
+                    PixelTonalTextField(
+                        value = customPort,
+                        onValueChange = { customPort = it },
+                        placeholder = "993",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (busy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveMorphingLoader(size = 32.dp)
+                    Text(
+                        status ?: "Connecting…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (!status.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) { Text("Close") }
+                Spacer(Modifier.width(8.dp))
+                val resolvedHost = if (selectedPreset.name == "Custom") customHost.trim() else selectedPreset.host
+                val resolvedPort = if (selectedPreset.name == "Custom") customPort.toIntOrNull() ?: 993 else selectedPreset.port
+                ExpressivePillButton(
+                    onClick = {
+                        onAddAccount(
+                            ImapAccount(
+                                id = "${System.currentTimeMillis()}_${email.trim()}",
+                                provider = selectedPreset.name,
+                                host = resolvedHost,
+                                port = resolvedPort,
+                                email = email.trim(),
+                                appPassword = password.trim()
+                            )
+                        )
+                    },
+                    enabled = !busy && email.contains("@") && password.isNotBlank() && resolvedHost.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Test & add") }
             }
         }
     }

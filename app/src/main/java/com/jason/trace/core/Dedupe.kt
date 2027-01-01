@@ -65,7 +65,7 @@ object Dedupe {
         val merchantA = realMerchant(a.merchant)
         val merchantB = realMerchant(b.merchant)
         if (merchantA.isNotBlank() && merchantB.isNotBlank()) {
-            return if (merchantA.equals(merchantB, ignoreCase = true)) {
+            return if (merchantMatches(merchantA, merchantB)) {
                 DedupeDecision.DUPLICATE_MATCH
             } else {
                 DedupeDecision.NOT_DUPLICATE
@@ -78,6 +78,26 @@ object Dedupe {
         if (last4A != null && last4A == last4B) return DedupeDecision.DUPLICATE_MATCH
 
         return DedupeDecision.NOT_DUPLICATE
+    }
+
+    fun merchantMatches(a: String, b: String): Boolean {
+        val na = Categories.normaliseMerchant(a).lowercase()
+        val nb = Categories.normaliseMerchant(b).lowercase()
+        if (na.isBlank() || nb.isBlank()) return false
+        if (na == nb) return true
+        if (na.length >= 4 && nb.length >= 4 && (na.contains(nb) || nb.contains(na))) {
+            return true
+        }
+        val tokensA = na.split(Regex("\\s+")).filter { it.length >= 3 }.toSet()
+        val tokensB = nb.split(Regex("\\s+")).filter { it.length >= 3 }.toSet()
+        return tokensA.isNotEmpty() && tokensA.intersect(tokensB).isNotEmpty()
+    }
+
+    fun sameCalendarDay(tsA: Long, tsB: Long): Boolean {
+        val ca = java.util.Calendar.getInstance().apply { timeInMillis = tsA }
+        val cb = java.util.Calendar.getInstance().apply { timeInMillis = tsB }
+        return ca.get(java.util.Calendar.YEAR) == cb.get(java.util.Calendar.YEAR) &&
+            ca.get(java.util.Calendar.DAY_OF_YEAR) == cb.get(java.util.Calendar.DAY_OF_YEAR)
     }
 
     fun isDuplicate(a: DedupeCandidate, b: DedupeCandidate): Boolean =

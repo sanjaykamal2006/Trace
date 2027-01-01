@@ -39,7 +39,31 @@ object NotificationParser {
         "com.airtel.money" to "Airtel Money"
     )
 
+    val EMAIL_APPS: Map<String, String> = mapOf(
+        "com.google.android.gm" to "Gmail",
+        "com.microsoft.office.outlook" to "Outlook",
+        "com.yahoo.mobile.client.android.mail" to "Yahoo Mail",
+        "com.samsung.android.email.provider" to "Samsung Email",
+        "com.fsck.k9" to "K-9 Mail",
+        "me.bluemail.mail" to "BlueMail",
+        "ch.protonmail.android" to "Proton Mail",
+        "proton.android.mail" to "Proton Mail"
+    )
+
+    private val bankSignals = listOf(
+        "a/c", "acct", "account", "upi", "hdfc", "icici", "sbi", "axis", "kotak",
+        "idfc", "yes bank", "bob", "pnb", "canara", "federal", "indusind",
+        "rbl", "debited", "credited", "vpa", "utr", "card"
+    )
+
     fun isPaymentApp(packageName: String): Boolean = packageName in PAYMENT_APPS
+
+    fun isEmailApp(packageName: String): Boolean = packageName in EMAIL_APPS
+
+    fun isSupportedApp(
+        packageName: String,
+        allowEmailNotifications: Boolean = false
+    ): Boolean = isPaymentApp(packageName) || (allowEmailNotifications && isEmailApp(packageName))
 
     private val ignorePhrases = listOf(
         "otp", "failed", "declined", "unsuccessful", "cancelled",
@@ -62,17 +86,23 @@ object NotificationParser {
      * Parse a payment notification, or null if it is not a completed
      * transaction. [title] and [text] are the notification's fields.
      */
-    fun parse(packageName: String, title: String, text: String): ParsedSms? {
-        if (!isPaymentApp(packageName)) return null
+    fun parse(
+        packageName: String,
+        title: String,
+        text: String,
+        allowEmailNotifications: Boolean = false
+    ): ParsedSms? {
+        if (!isSupportedApp(packageName, allowEmailNotifications)) return null
         val combined = "$title $text".trim()
         val lower = combined.lowercase()
         if (ignorePhrases.any { it in lower }) return null
+        if (isEmailApp(packageName) && bankSignals.none { it in lower }) return null
 
         val amountMatch = amountRegex.find(combined) ?: return null
         val amountPaise = Money.parseRupeesToPaise(amountMatch.groupValues[1])
             ?: return null
 
-        val direction = when {
+        var direction = when {
             "refund" in lower -> Direction.REFUND
             listOf("received", "credited", "added to", "money in")
                 .any { it in lower } -> Direction.CREDIT
@@ -80,8 +110,13 @@ object NotificationParser {
                 .any { it in lower } -> Direction.DEBIT
             else -> return null
         }
+        if (direction == Direction.DEBIT && SmsParser.isCreditCardBillPayment(lower)) {
+            direction = Direction.SELF_TRANSFER
+        }
 
         val merchant = extractMerchant(combined, direction)
+            ?.let { Categories.normaliseMerchant(it) }
+            ?.ifBlank { null }
         val utr = utrRegex.find(combined)?.groupValues?.get(1)
 
         return ParsedSms(
@@ -90,7 +125,7 @@ object NotificationParser {
             merchant = merchant,
             utr = utr,
             accountLast4 = null,
-            mode = PAYMENT_APPS[packageName]
+            mode = PAYMENT_APPS[packageName] ?: EMAIL_APPS[packageName]
         )
     }
 

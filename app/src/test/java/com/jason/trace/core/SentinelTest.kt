@@ -12,11 +12,20 @@ class SentinelTest {
         listOf("Bank Bazaar", "Swiggy", "Accountants Inc")
             .forEach { assertFalse(MerchantMemory.isSentinel(it)) }
     }
-    @Test fun `manifest has no internet permission`() {
+    @Test fun `manifest restricts to local-first permissions only`() {
         val manifest = listOf(
             File("src/main/AndroidManifest.xml"),
             File("app/src/main/AndroidManifest.xml")
         ).first { it.exists() }.readText()
-        assertFalse(manifest.contains("android.permission.INTERNET"))
+        // INTERNET is used solely for opt-in direct device-to-mail IMAP sync;
+        // invasive tracking permissions must never appear.
+        listOf(
+            "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION",
+            "READ_CONTACTS",
+            "READ_CALL_LOG",
+            "RECORD_AUDIO",
+            "AD_ID"
+        ).forEach { banned -> assertFalse(manifest.contains(banned)) }
     }
 }

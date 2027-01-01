@@ -22,7 +22,9 @@ class PaymentNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!NotificationParser.isPaymentApp(sbn.packageName)) return
+        if (!NotificationParser.isPaymentApp(sbn.packageName) &&
+            !NotificationParser.isEmailApp(sbn.packageName)
+        ) return
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)
             ?.toString().orEmpty()

@@ -54,41 +54,45 @@ object XlsxImport {
             }
         }
         val shared = parseSharedStrings(entries["xl/sharedStrings.xml"] ?: "")
-        val sheetName = entries.keys
+        val sheetNames = entries.keys
             .filter { it.startsWith("xl/worksheets/sheet") }
-            .sorted().firstOrNull() ?: return CsvImport.Result(emptyList(), 0)
-        val rawRows = parseSheet(entries[sheetName] ?: "", shared)
-        // Convert Excel serial dates only in the date column, so a
-        // ₹50,000 amount is never mistaken for a date. The header
-        // is not always row 0 — bank statements have preamble rows
-        // (account holder, period) first, and looking only at row 0
-        // left serial dates unconverted, so every row was skipped
-        // as "unreadable date".
-        val headerIndex = rawRows.take(25).indexOfFirst { row ->
-            row.any { it.contains("date", ignoreCase = true) } && row.any {
-                it.contains("debit", true) || it.contains("credit", true) ||
-                    it.contains("amount", true) || it.contains("narration", true) ||
-                    it.contains("description", true) || it.contains("particulars", true)
-            }
-        }
-        val dateCol = if (headerIndex >= 0) {
-            rawRows[headerIndex]
-                .indexOfFirst { it.contains("date", ignoreCase = true) }
-        } else -1
-        val rows = if (dateCol >= 0) {
-            rawRows.mapIndexed { rowIndex, row ->
-                if (rowIndex <= headerIndex) row else row.mapIndexed { col, cell ->
-                    if (col == dateCol) maybeExcelDate(cell) else cell
+            .sorted()
+        if (sheetNames.isEmpty()) return CsvImport.Result(emptyList(), 0)
+
+        var fallback: CsvImport.Result? = null
+        for (sheetName in sheetNames) {
+            val rawRows = parseSheet(entries[sheetName] ?: "", shared)
+            if (rawRows.isEmpty()) continue
+            val headerIndex = rawRows.take(120).indexOfFirst { row ->
+                row.any { it.contains("date", ignoreCase = true) } && row.any {
+                    it.contains("debit", true) || it.contains("credit", true) ||
+                        it.contains("amount", true) || it.contains("narration", true) ||
+                        it.contains("description", true) || it.contains("particulars", true) ||
+                        it.contains("withdrawal", true) || it.contains("deposit", true)
                 }
             }
-        } else rawRows
-        if (rows.isEmpty()) return CsvImport.Result(emptyList(), 0)
-        val csv = rows.joinToString("\n") { row ->
-            row.joinToString(",") { cell ->
-                "\"" + cell.replace("\"", "\"\"") + "\""
+            val dateCol = if (headerIndex >= 0) {
+                rawRows[headerIndex]
+                    .indexOfFirst { it.contains("date", ignoreCase = true) }
+            } else -1
+            val rows = if (dateCol >= 0) {
+                rawRows.mapIndexed { rowIndex, row ->
+                    if (rowIndex <= headerIndex) row else row.mapIndexed { col, cell ->
+                        if (col == dateCol) maybeExcelDate(cell) else cell
+                    }
+                }
+            } else rawRows
+            if (rows.isEmpty()) continue
+            val csv = rows.joinToString("\n") { row ->
+                row.joinToString(",") { cell ->
+                    "\"" + cell.replace("\"", "\"\"") + "\""
+                }
             }
+            val parsed = CsvImport.parse(csv)
+            if (parsed.rows.isNotEmpty()) return parsed
+            if (fallback == null) fallback = parsed
         }
-        return CsvImport.parse(csv)
+        return fallback ?: CsvImport.Result(emptyList(), 0)
     }
 
     private fun parseSharedStrings(xml: String): List<String> {

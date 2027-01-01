@@ -43,7 +43,8 @@ data class BackupTransaction(
     val mode: String?,
     val mergedIntoId: Long?,
     val mergedCount: Int,
-    val manuallyEdited: Boolean
+    val manuallyEdited: Boolean,
+    val receiptUri: String = ""
 )
 
 data class BackupUnparsedSms(
@@ -204,7 +205,8 @@ object BackupCodec {
             sb.fieldNullable("mode", tx.mode).comma()
             sb.fieldNullableLong("mergedIntoId", tx.mergedIntoId).comma()
             sb.field("mergedCount", tx.mergedCount.toLong()).comma()
-            sb.append("\"manuallyEdited\":").append(tx.manuallyEdited)
+            sb.append("\"manuallyEdited\":").append(tx.manuallyEdited).comma()
+            sb.field("receiptUri", tx.receiptUri)
             sb.append('}')
         }
         sb.append("],\"customCategories\":[")
@@ -289,7 +291,8 @@ object BackupCodec {
                 mergedIntoId = o.longOrNull("mergedIntoId"),
                 mergedCount = o.long("mergedCount").toInt(),
                 manuallyEdited = o["manuallyEdited"] as? Boolean
-                    ?: throw BackupException("Backup is missing manuallyEdited")
+                    ?: throw BackupException("Backup is missing manuallyEdited"),
+                receiptUri = o.strOrNull("receiptUri") ?: ""
             )
         }
         val categories = list("customCategories").map {

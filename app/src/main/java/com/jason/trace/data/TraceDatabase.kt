@@ -67,7 +67,8 @@ data class TransactionEntity(
      *  SMS/notification text, so the user can verify any entry
      *  against its source. Empty for manual/CSV rows. */
     val sourceSender: String = "",
-    val sourceBody: String = ""
+    val sourceBody: String = "",
+    val receiptUri: String = ""
 )
 
 @Entity(tableName = "custom_categories")
@@ -311,7 +312,7 @@ interface TraceDao {
         SplitEntity::class,
         SplitShareEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -330,6 +331,10 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_PROFILE_NAME = "profile_name"
         const val KEY_PROFILE_BIO = "profile_bio"
         const val KEY_PROFILE_PHOTO = "profile_photo_uri"
+        const val KEY_EMAIL_NOTIFICATIONS = "email_notifications_enabled"
+        const val KEY_IMAP_ACCOUNTS = "imap_accounts_config"
+        const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+        const val KEY_LAST_EMAIL_SYNC_AT = "last_email_sync_at"
 
         /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -381,6 +386,16 @@ abstract class TraceDatabase : RoomDatabase() {
             }
         }
 
+        /** rc51: receipt photo URI attachment per transaction. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN " +
+                        "receiptUri TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun create(context: Context): TraceDatabase {
             // Slice 6: SQLCipher-encrypted database. Migrates an
             // existing plain database in place on first open.
@@ -390,7 +405,7 @@ abstract class TraceDatabase : RoomDatabase() {
                 .openHelperFactory(
                     net.sqlcipher.database.SupportFactory(passphrase.toByteArray(Charsets.UTF_8))
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
         }
     }
@@ -514,6 +529,81 @@ class TraceRepository(
 
     suspend fun setBudgetAlertsEnabled(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_BUDGET_ALERTS, enabled.toString())
+
+    suspend fun isEmailNotificationsEnabled(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_EMAIL_NOTIFICATIONS) == "true"
+
+    suspend fun setEmailNotificationsEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_EMAIL_NOTIFICATIONS, enabled.toString())
+
+    suspend fun isAutoBackupEnabled(): Boolean =
+        dao.getSetting(TraceDatabase.KEY_AUTO_BACKUP_ENABLED) == "true"
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_AUTO_BACKUP_ENABLED, enabled.toString())
+
+    suspend fun getImapAccounts(): List<com.jason.trace.core.ImapAccount> =
+        com.jason.trace.core.ImapConfigCodec.decode(
+            dao.getSetting(TraceDatabase.KEY_IMAP_ACCOUNTS)
+        )
+
+    suspend fun saveImapAccounts(accounts: List<com.jason.trace.core.ImapAccount>) =
+        putSetting(
+            TraceDatabase.KEY_IMAP_ACCOUNTS,
+            com.jason.trace.core.ImapConfigCodec.encode(accounts)
+        )
+
+    /** Syncs every configured IMAP inbox on-device and ingests bank/UPI alerts. */
+    suspend fun syncAllImapAccounts(): Pair<Int, String?> {
+        val accounts = getImapAccounts()
+        if (accounts.isEmpty()) return 0 to null
+        var imported = 0
+        var firstError: String? = null
+        val updatedAccounts = mutableListOf<com.jason.trace.core.ImapAccount>()
+        for (acct in accounts) {
+            val res = com.jason.trace.email.ImapSyncClient.fetchRecentBankEmails(acct)
+            if (res.error != null && firstError == null) {
+                firstError = "${acct.email}: ${res.error}"
+            }
+            for (mail in res.emails) {
+                when (val outcome = com.jason.trace.core.EmailAlertParser.classifyEmail(
+                    mail.from, mail.subject, mail.body, mail.timestampMillis
+                )) {
+                    SmsOutcome.Ignored -> Unit
+                    SmsOutcome.NeedsReview -> {
+                        val reviewText = "${mail.subject}: " +
+                            com.jason.trace.core.EmailAlertParser.extractPlainText(mail.body).take(400)
+                        val existing = dao.findUnparsedSms(mail.from, reviewText, mail.timestampMillis)
+                        if (existing == null) {
+                            dao.insertUnparsedSms(
+                                UnparsedSmsEntity(
+                                    sender = mail.from.ifBlank { acct.email },
+                                    body = reviewText,
+                                    timestampMillis = mail.timestampMillis
+                                )
+                            )
+                        }
+                    }
+                    is SmsOutcome.Parsed -> {
+                        val r = insertParsedSms(
+                            outcome.parsed,
+                            mail.timestampMillis,
+                            source = "EMAIL",
+                            sourceSender = mail.from,
+                            sourceBody = "${mail.subject}\n" +
+                                com.jason.trace.core.EmailAlertParser.extractPlainText(mail.body).take(400)
+                        )
+                        if (r is IngestResult.Imported) imported++
+                    }
+                }
+            }
+            updatedAccounts += acct.copy(lastUid = maxOf(acct.lastUid, res.maxUidSeen))
+        }
+        saveImapAccounts(updatedAccounts)
+        putSetting(TraceDatabase.KEY_LAST_EMAIL_SYNC_AT, System.currentTimeMillis().toString())
+        if (imported > 0) notifyWidget()
+        return imported to firstError
+    }
 
     suspend fun markBackupDone() =
         putSetting(
@@ -738,7 +828,8 @@ class TraceRepository(
         text: String,
         timestampMillis: Long
     ): IngestResult {
-        val parsed = NotificationParser.parse(packageName, title, text)
+        val allowEmail = isEmailNotificationsEnabled()
+        val parsed = NotificationParser.parse(packageName, title, text, allowEmail)
             ?: return IngestResult.Ignored
         return insertParsedSms(
             parsed, timestampMillis, source = "NOTIFICATION",
@@ -746,45 +837,41 @@ class TraceRepository(
         )
     }
 
-    /** Slice 11: CSV import rows through the same dedupe path. */
+    /** Slice 11: CSV/XLSX/XLS/PDF statement import rows through the same dedupe path. */
     suspend fun importCsvRows(
         rows: List<com.jason.trace.core.CsvImport.Row>
     ): Pair<Int, Int> {
         var imported = 0
         var merged = 0
-        // Statement rows are dated at midnight; the matching SMS has
-        // a real time of day, so the 10-minute SMS dedupe window
-        // would duplicate every transaction already imported from
-        // SMS. Statement-vs-existing dedupe uses a 36-hour window:
-        // same amount + direction + (same merchant, or merchant
-        // unknown/person on either side) = same payment. The
-        // statement row then enriches the existing row's
-        // merchant/category instead of creating a copy.
+        // Statement rows are often dated at midnight; the matching SMS
+        // or notification has a real time of day, and UPI notifications
+        // may lack UTR & accountLast4. Match by UTR first, else amount +
+        // direction + (same calendar day or <=36h) + fuzzy merchant match.
         val existing = dao.getVisibleTransactionsSince(0).toMutableList()
         for (row in rows) {
             val match = existing.firstOrNull { tx ->
-                tx.amountPaise == row.amountPaise &&
+                val utrMatch = !row.utr.isNullOrBlank() &&
+                    tx.utr?.equals(row.utr, ignoreCase = true) == true &&
+                    tx.amountPaise == row.amountPaise
+                val fuzzyMatch = tx.amountPaise == row.amountPaise &&
                     tx.direction == row.direction.name &&
-                    kotlin.math.abs(tx.timestampMillis - row.timestampMillis) <=
-                        36L * 60 * 60 * 1000 &&
-                    // Merchant must match (normalised/containment)
-                    // or be unknown on one side. Transfers category
-                    // alone never merges: two people, same amount,
-                    // same day are two payments.
-                    (tx.merchant.equals(row.merchant, ignoreCase = true) ||
-                        tx.merchant.contains(row.merchant, ignoreCase = true) ||
-                        row.merchant.contains(tx.merchant, ignoreCase = true) ||
+                    (kotlin.math.abs(tx.timestampMillis - row.timestampMillis) <=
+                        36L * 60 * 60 * 1000 ||
+                        Dedupe.sameCalendarDay(tx.timestampMillis, row.timestampMillis)) &&
+                    (Dedupe.merchantMatches(tx.merchant, row.merchant) ||
                         MerchantMemory.isSentinel(tx.merchant) ||
                         MerchantMemory.isSentinel(row.merchant))
+                utrMatch || fuzzyMatch
             }
             if (match != null) {
                 val enriched = match.copy(
-                    merchant = if (match.merchant == "(unknown)" &&
-                        row.merchant != "(unknown)"
+                    merchant = if (MerchantMemory.isSentinel(match.merchant) &&
+                        !MerchantMemory.isSentinel(row.merchant)
                     ) row.merchant else match.merchant,
                     category = if (match.category == "Uncategorised" &&
                         row.category != "Uncategorised"
-                    ) row.category else match.category
+                    ) row.category else match.category,
+                    utr = match.utr ?: row.utr
                 )
                 if (enriched != match) {
                     dao.updateTransaction(enriched)
@@ -798,7 +885,7 @@ class TraceRepository(
                     amountPaise = row.amountPaise,
                     direction = row.direction,
                     merchant = row.merchant,
-                    utr = null,
+                    utr = row.utr,
                     accountLast4 = null,
                     mode = "CSV import"
                 ),
@@ -1006,7 +1093,8 @@ class TraceRepository(
                 timestampMillis = tx.timestampMillis, note = tx.note,
                 source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
                 mode = tx.mode, mergedIntoId = tx.mergedIntoId,
-                mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited
+                mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited,
+                receiptUri = tx.receiptUri
             )
         },
         customCategories = dao.getAllCustomCategories().map { it.name },
@@ -1040,7 +1128,8 @@ class TraceRepository(
                     timestampMillis = tx.timestampMillis, note = tx.note,
                     source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
                     mode = tx.mode, mergedIntoId = tx.mergedIntoId,
-                    mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited
+                    mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited,
+                    receiptUri = tx.receiptUri
                 )
             },
             categories = data.customCategories.map { CustomCategoryEntity(it) },

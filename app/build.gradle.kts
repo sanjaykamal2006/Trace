@@ -47,6 +47,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -75,6 +76,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.graphics.shapes)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.pdfbox.android)
     // Slice 6: SQLCipher (vendored AAR; see app/libs). BSD-style licence, Zetetic.
     implementation(files("libs/android-database-sqlcipher-4.5.4.aar"))
     implementation(platform(libs.androidx.compose.bom))
