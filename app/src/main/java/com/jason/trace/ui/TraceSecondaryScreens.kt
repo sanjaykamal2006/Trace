@@ -360,6 +360,7 @@ internal fun AboutScreen(
     var showTrackingSheet by remember { mutableStateOf(false) }
     var showDataSheet by remember { mutableStateOf(false) }
     var showSecuritySheet by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
     var emailSyncBusy by remember { mutableStateOf(false) }
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
@@ -852,18 +853,95 @@ internal fun AboutScreen(
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = segmentedShape(0, 1),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(segmentedShape(0, 1))
+                .clickable { showPrivacySheet = true }
         ) {
             Box(Modifier.padding(16.dp)) {
                 PixelPrefRow(
                     icon = TraceIconKind.SHIELD,
-                    title = "Trace · Local-first APK",
-                    subtitle = "SQLCipher encrypted DB · 0 analytics · Direct IMAP only if configured"
+                    title = "Privacy policy & local-first vault",
+                    subtitle = "SQLCipher encrypted DB · 0 analytics · Tap to view permissions & data rules",
+                    trailing = {
+                        TraceVectorIcon(
+                            kind = TraceIconKind.CHEVRON_RIGHT,
+                            size = 24.dp,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 )
             }
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showPrivacySheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showPrivacySheet = false },
+            title = "Privacy policy",
+            subtitle = "Trace v1.0.0 · 100% local encrypted vault"
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionLabel("What stays on your phone")
+                        Text(
+                            "Every transaction, budget, category rule, split, and receipt copy lives inside an on-device SQLCipher database locked with Android Keystore. Cloud backup is disabled and Trace has zero ads, analytics, or developer servers.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionLabel("Optional capture permissions")
+                        Text(
+                            "• SMS (READ_SMS / RECEIVE_SMS): Parses bank & UPI alerts on-device; OTPs and promos are ignored.\n" +
+                                "• Notifications: Catches GPay, PhonePe, Paytm, and optional mail alerts locally.\n" +
+                                "• Internet & IMAP: Used solely over TLS if you explicitly configure an email inbox; zero network traffic otherwise.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionLabel("Backups & deletion")
+                        Text(
+                            "Manual .tracebackup files use AES-256-GCM + PBKDF2 with a password only you know. Delete all local records anytime under Statements, backups & data.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showTrackingSheet) {

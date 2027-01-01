@@ -1,45 +1,28 @@
-# Trace — 1.0.0-rc13
+# Trace — 1.0.0
 
 One honest view of where your money went this month — across GPay,
-PhonePe, Paytm, cards and bank accounts — with nothing leaving your
-phone.
+PhonePe, Paytm, Slice, cards, and bank accounts — with everything kept inside a local encrypted vault on your phone.
 
-Trace is an offline Android expense tracker for India. It reads bank
-and UPI payment SMS on-device, merges duplicate alerts for the same
-payment, categorises spending, and shows one monthly total with
-budget left. **No INTERNET permission** — it physically cannot send
-data anywhere. No account, no cloud, no ads, no analytics.
+Trace is a local-first Android expense tracker for India built with Jetpack Compose and Material 3 Expressive components. There are **no accounts, no developer backend, no ads, and no analytics**.
+
+See [PRIVACY_POLICY.md](PRIVACY_POLICY.md) for the complete privacy and permissions breakdown.
 
 ## Features
 
-- Automatic SMS tracking (90-day history import, live receiver,
-  dedupe by UPI ref / amount+merchant, review queue for unread SMS)
-- Optional payment-app notification tracking (GPay, PhonePe, Paytm,
-  BHIM, bank apps…), deduped against SMS
-- Manual cash entry, edit/delete with undo, self-transfers, refunds
-- Monthly budget + per-category budgets, 80%/100% alerts (in-app
-  banner + local notification, toggleable)
-- Bill splitting: equal (calculator) or custom amounts, who-owes-whom
-  balances with settle-up
-- Insights: top merchants, month-vs-last-month, recurring detection
-- Search + filters: merchant, category, date range, amount range,
-  payment app; merchant-correction memory
-- Encrypted database (SQLCipher, key wrapped in Android Keystore,
-  plain databases migrate in place)
-- Password-encrypted backup/restore (AES-256-GCM, PBKDF2)
-- App lock: fingerprint / screen lock, 30s background grace
-- Home-screen widget, CSV export + bank-statement CSV import
-- Dark mode following system, Android 8+ (API 26), target Android 16
+- **Multi-source on-device capture:**
+  - Bank & UPI SMS parser (live receiver + 90-day month-by-month import, duplicate merging by UPI ref/RRN + amount/window, review queue for unparsed alerts)
+  - Payment & mail app notification listener (GPay, PhonePe, Paytm, BHIM, optional Gmail/Outlook payment alerts)
+  - Optional direct IMAP email sync (for sub-₹500 email alerts directly over TLS; `INTERNET` is used **only** if an IMAP inbox is configured)
+  - Statement import for CSV, Excel (`.xlsx` / `.xls`), and password-protected PDF bank statements
+- **Month-wise Ledger & Home:** Compact unified overview + budget progress bar, month selector sheet (`Jan 2027` / `All imported months`), search, multi-filter (date range, app, category, min/max ₹), manual entry, refunds, and self-transfers.
+- **Analytics & Insights:** Wide donut breakdown, adaptive Daily Pace card / bar chart, top merchants, month-over-month comparisons, recurring detection, per-category budgets, and CSV export.
+- **Bill Splitting:** Equal or custom splits, persistent owed balances summary card, one-tap settle chips, and optional expense logging.
+- **Security & Backups:** SQLCipher database (key wrapped in Android Keystore), biometric + PIN lock with 30s background grace & Recents privacy (`FLAG_SECURE`), plus password-encrypted `.tracebackup` (AES-256-GCM + PBKDF2).
+- **Pixel Themes:** Five Material 3 Expressive accent palettes (`Lime`, `Ocean`, `Iris`, `Clay`, `Teal`), Light/Dark/System modes, and Android 12+ Material You wallpaper colors.
 
-## Build
+## Build & Verification
 
-Kotlin + Jetpack Compose, Room, minSdk 26, compile/targetSdk 36.
-SQLCipher 4.5.4 is vendored in `app/libs/` (BSD-style licence,
-Zetetic), SHA-256
-`b7e2c945b9a34c366826330c2af51800ef399c13dbf7ea02229c6aedb176978b`.
-Gradle wrapper jar SHA-256
-`498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17`.
-Unit tests: `./gradlew testDebugUnitTest` (160 tests).
-Release: `./gradlew bundleRelease` (unsigned until a signing key is
-configured — see Play Store pack).
-
+- Kotlin + Jetpack Compose + Material 3 Expressive, Room, WorkManager, `minSdk 26`, `compileSdk / targetSdk 36`.
+- SQLCipher 4.5.4 vendored in `app/libs/` (`android-database-sqlcipher-4.5.4.aar`).
+- Unit tests: `./gradlew testDebugUnitTest` (`191` unit tests).
+- Release APK: `./gradlew assembleRelease` (`app-release.apk`, R8 minified & resource shrunk, signed via gitignored `keystore.properties`).
