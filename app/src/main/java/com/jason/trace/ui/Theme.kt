@@ -49,6 +49,304 @@ val BudgetOverDark = Color(0xFFFFB4AB)
 
 val LocalTraceDarkTheme = staticCompositionLocalOf { false }
 
+enum class TracePalette(
+    val id: String,
+    val label: String,
+    val lightSwatch: Color,
+    val darkSwatch: Color
+) {
+    LIME("lime", "Lime", Color(0xFF2A6317), Color(0xFF9FE870)),
+    OCEAN("ocean", "Ocean", Color(0xFF1A5699), Color(0xFFA8C7FA)),
+    IRIS("iris", "Iris", Color(0xFF5E3F99), Color(0xFFCFBCFF)),
+    TERRACOTTA("terracotta", "Clay", Color(0xFF934824), Color(0xFFFFB596)),
+    TEAL("teal", "Teal", Color(0xFF00685A), Color(0xFF7AD8C5));
+
+    companion object {
+        fun fromId(id: String?): TracePalette =
+            entries.firstOrNull { it.id == id } ?: LIME
+    }
+}
+
+private val OceanLightColors = lightColorScheme(
+    primary = Color(0xFF1A5699),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6E4FF),
+    onPrimaryContainer = Color(0xFF001B3E),
+    secondary = Color(0xFF42546A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD9E4F5),
+    onSecondaryContainer = Color(0xFF112031),
+    tertiary = Color(0xFF1A5699),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD6E4FF),
+    onTertiaryContainer = Color(0xFF001B3E),
+    background = Color(0xFFF6F9FC),
+    onBackground = Color(0xFF161B22),
+    surface = Color(0xFFEBF0F7),
+    onSurface = Color(0xFF161B22),
+    surfaceVariant = Color(0xFFE3E9F2),
+    onSurfaceVariant = Color(0xFF404854),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF0F4FA),
+    surfaceContainer = Color(0xFFEBF0F7),
+    surfaceContainerHigh = Color(0xFFE3E9F2),
+    surfaceContainerHighest = Color(0xFFDBE2EC),
+    outline = Color(0xFF717A87),
+    outlineVariant = Color(0xFFC2CBD8),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF21262E),
+    inverseOnSurface = Color(0xFFF0F4FA),
+    inversePrimary = Color(0xFFA8C7FA)
+)
+
+private val OceanDarkColors = darkColorScheme(
+    primary = Color(0xFFA8C7FA),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF18427D),
+    onPrimaryContainer = Color(0xFFD6E4FF),
+    secondary = Color(0xFFBFC8D6),
+    onSecondary = Color(0xFF171D26),
+    secondaryContainer = Color(0xFF2D3D52),
+    onSecondaryContainer = Color(0xFFD9E4F5),
+    tertiary = Color(0xFFA8C7FA),
+    onTertiary = Color(0xFF062E6F),
+    tertiaryContainer = Color(0xFF18427D),
+    onTertiaryContainer = Color(0xFFD6E4FF),
+    background = Color(0xFF0F141A),
+    onBackground = Color(0xFFE3E8F0),
+    surface = Color(0xFF1A2028),
+    onSurface = Color(0xFFE3E8F0),
+    surfaceVariant = Color(0xFF242B35),
+    onSurfaceVariant = Color(0xFFBDC6D4),
+    surfaceContainerLowest = Color(0xFF0A0E12),
+    surfaceContainerLow = Color(0xFF161B22),
+    surfaceContainer = Color(0xFF1A2028),
+    surfaceContainerHigh = Color(0xFF242B35),
+    surfaceContainerHighest = Color(0xFF2E3642),
+    outline = Color(0xFF8A93A2),
+    outlineVariant = Color(0xFF3E4754),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF5C1414),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFE3E8F0),
+    inverseOnSurface = Color(0xFF161B22),
+    inversePrimary = Color(0xFF1A5699)
+)
+
+private val IrisLightColors = lightColorScheme(
+    primary = Color(0xFF5E3F99),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE9DDFF),
+    onPrimaryContainer = Color(0xFF200A4B),
+    secondary = Color(0xFF524966),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5DDF5),
+    onSecondaryContainer = Color(0xFF1F1830),
+    tertiary = Color(0xFF5E3F99),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE9DDFF),
+    onTertiaryContainer = Color(0xFF200A4B),
+    background = Color(0xFFFAF8FD),
+    onBackground = Color(0xFF1B1822),
+    surface = Color(0xFFF0ECF7),
+    onSurface = Color(0xFF1B1822),
+    surfaceVariant = Color(0xFFE9E4F2),
+    onSurfaceVariant = Color(0xFF474252),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F1FA),
+    surfaceContainer = Color(0xFFF0ECF7),
+    surfaceContainerHigh = Color(0xFFE9E4F2),
+    surfaceContainerHighest = Color(0xFFE1DCEB),
+    outline = Color(0xFF797385),
+    outlineVariant = Color(0xFFC9C3D4),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF26222E),
+    inverseOnSurface = Color(0xFFF5F1FA),
+    inversePrimary = Color(0xFFCFBCFF)
+)
+
+private val IrisDarkColors = darkColorScheme(
+    primary = Color(0xFFCFBCFF),
+    onPrimary = Color(0xFF341969),
+    primaryContainer = Color(0xFF482D7F),
+    onPrimaryContainer = Color(0xFFE9DDFF),
+    secondary = Color(0xFFC9C1D8),
+    onSecondary = Color(0xFF1F1B29),
+    secondaryContainer = Color(0xFF3B3250),
+    onSecondaryContainer = Color(0xFFE5DDF5),
+    tertiary = Color(0xFFCFBCFF),
+    onTertiary = Color(0xFF341969),
+    tertiaryContainer = Color(0xFF482D7F),
+    onTertiaryContainer = Color(0xFFE9DDFF),
+    background = Color(0xFF141118),
+    onBackground = Color(0xFFEAE5F2),
+    surface = Color(0xFF201C27),
+    onSurface = Color(0xFFEAE5F2),
+    surfaceVariant = Color(0xFF2A2533),
+    onSurfaceVariant = Color(0xFFC6C0D2),
+    surfaceContainerLowest = Color(0xFF0E0C12),
+    surfaceContainerLow = Color(0xFF1B1721),
+    surfaceContainer = Color(0xFF201C27),
+    surfaceContainerHigh = Color(0xFF2A2533),
+    surfaceContainerHighest = Color(0xFF352F40),
+    outline = Color(0xFF918B9E),
+    outlineVariant = Color(0xFF453F52),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF5C1414),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFEAE5F2),
+    inverseOnSurface = Color(0xFF1B1822),
+    inversePrimary = Color(0xFF5E3F99)
+)
+
+private val TerracottaLightColors = lightColorScheme(
+    primary = Color(0xFF934824),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDBCC),
+    onPrimaryContainer = Color(0xFF371000),
+    secondary = Color(0xFF6B5349),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF6E0D6),
+    onSecondaryContainer = Color(0xFF2C1911),
+    tertiary = Color(0xFF934824),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDBCC),
+    onTertiaryContainer = Color(0xFF371000),
+    background = Color(0xFFFDF8F5),
+    onBackground = Color(0xFF211A16),
+    surface = Color(0xFFF5EDE9),
+    onSurface = Color(0xFF211A16),
+    surfaceVariant = Color(0xFFEFE5E0),
+    onSurfaceVariant = Color(0xFF4F433D),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF9F2EE),
+    surfaceContainer = Color(0xFFF5EDE9),
+    surfaceContainerHigh = Color(0xFFEFE5E0),
+    surfaceContainerHighest = Color(0xFFE7DCD6),
+    outline = Color(0xFF81746D),
+    outlineVariant = Color(0xFFD4C6BF),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF2C231F),
+    inverseOnSurface = Color(0xFFF9F2EE),
+    inversePrimary = Color(0xFFFFB596)
+)
+
+private val TerracottaDarkColors = darkColorScheme(
+    primary = Color(0xFFFFB596),
+    onPrimary = Color(0xFF572004),
+    primaryContainer = Color(0xFF763313),
+    onPrimaryContainer = Color(0xFFFFDBCC),
+    secondary = Color(0xFFD7C4BC),
+    onSecondary = Color(0xFF271D18),
+    secondaryContainer = Color(0xFF4B352B),
+    onSecondaryContainer = Color(0xFFF6E0D6),
+    tertiary = Color(0xFFFFB596),
+    onTertiary = Color(0xFF572004),
+    tertiaryContainer = Color(0xFF763313),
+    onTertiaryContainer = Color(0xFFFFDBCC),
+    background = Color(0xFF191210),
+    onBackground = Color(0xFFEFE5E0),
+    surface = Color(0xFF261E1B),
+    onSurface = Color(0xFFEFE5E0),
+    surfaceVariant = Color(0xFF302723),
+    onSurfaceVariant = Color(0xFFCEC2BC),
+    surfaceContainerLowest = Color(0xFF120D0B),
+    surfaceContainerLow = Color(0xFF201916),
+    surfaceContainer = Color(0xFF261E1B),
+    surfaceContainerHigh = Color(0xFF302723),
+    surfaceContainerHighest = Color(0xFF3B312C),
+    outline = Color(0xFF998C86),
+    outlineVariant = Color(0xFF4B3F3A),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF5C1414),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFEFE5E0),
+    inverseOnSurface = Color(0xFF211A16),
+    inversePrimary = Color(0xFF934824)
+)
+
+private val TealLightColors = lightColorScheme(
+    primary = Color(0xFF00685A),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFA6F2E0),
+    onPrimaryContainer = Color(0xFF00201B),
+    secondary = Color(0xFF3E5953),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD1EAE4),
+    onSecondaryContainer = Color(0xFF0B201C),
+    tertiary = Color(0xFF00685A),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFA6F2E0),
+    onTertiaryContainer = Color(0xFF00201B),
+    background = Color(0xFFF4FAF8),
+    onBackground = Color(0xFF141D1B),
+    surface = Color(0xFFE8F2EF),
+    onSurface = Color(0xFF141D1B),
+    surfaceVariant = Color(0xFFE0ECE8),
+    onSurfaceVariant = Color(0xFF3E4B48),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEFF6F4),
+    surfaceContainer = Color(0xFFE8F2EF),
+    surfaceContainerHigh = Color(0xFFE0ECE8),
+    surfaceContainerHighest = Color(0xFFD8E5E1),
+    outline = Color(0xFF6E7D79),
+    outlineVariant = Color(0xFFBECDC9),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF1E2926),
+    inverseOnSurface = Color(0xFFEFF6F4),
+    inversePrimary = Color(0xFF7AD8C5)
+)
+
+private val TealDarkColors = darkColorScheme(
+    primary = Color(0xFF7AD8C5),
+    onPrimary = Color(0xFF00382F),
+    primaryContainer = Color(0xFF005044),
+    onPrimaryContainer = Color(0xFFA6F2E0),
+    secondary = Color(0xFFB7CCC7),
+    onSecondary = Color(0xFF16211E),
+    secondaryContainer = Color(0xFF28423D),
+    onSecondaryContainer = Color(0xFFD1EAE4),
+    tertiary = Color(0xFF7AD8C5),
+    onTertiary = Color(0xFF00382F),
+    tertiaryContainer = Color(0xFF005044),
+    onTertiaryContainer = Color(0xFFA6F2E0),
+    background = Color(0xFF0E1513),
+    onBackground = Color(0xFFE1ECE9),
+    surface = Color(0xFF192220),
+    onSurface = Color(0xFFE1ECE9),
+    surfaceVariant = Color(0xFF232C2A),
+    onSurfaceVariant = Color(0xFFBBCAC6),
+    surfaceContainerLowest = Color(0xFF090F0D),
+    surfaceContainerLow = Color(0xFF151D1B),
+    surfaceContainer = Color(0xFF192220),
+    surfaceContainerHigh = Color(0xFF232C2A),
+    surfaceContainerHighest = Color(0xFF2D3835),
+    outline = Color(0xFF879692),
+    outlineVariant = Color(0xFF3A4744),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF5C1414),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFE1ECE9),
+    inverseOnSurface = Color(0xFF141D1B),
+    inversePrimary = Color(0xFF00685A)
+)
+
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2A6317),
     onPrimary = Color(0xFFFFFFFF),
@@ -290,6 +588,7 @@ private val TraceShapes = Shapes(
 fun TraceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    palette: TracePalette = TracePalette.LIME,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -298,6 +597,10 @@ fun TraceTheme(
             if (darkTheme) dynamicDarkColorScheme(context)
             else dynamicLightColorScheme(context)
         }
+        palette == TracePalette.OCEAN -> if (darkTheme) OceanDarkColors else OceanLightColors
+        palette == TracePalette.IRIS -> if (darkTheme) IrisDarkColors else IrisLightColors
+        palette == TracePalette.TERRACOTTA -> if (darkTheme) TerracottaDarkColors else TerracottaLightColors
+        palette == TracePalette.TEAL -> if (darkTheme) TealDarkColors else TealLightColors
         darkTheme -> DarkColors
         else -> LightColors
     }

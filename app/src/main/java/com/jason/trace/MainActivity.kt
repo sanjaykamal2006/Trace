@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import com.jason.trace.data.TraceDatabase
 import com.jason.trace.data.TraceRepository
 import com.jason.trace.ui.TraceApp
+import com.jason.trace.ui.TracePalette
 import com.jason.trace.ui.TraceTheme
 
 class MainActivity : ComponentActivity() {
@@ -22,12 +23,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val repository = TraceRepository(TraceDatabase.create(applicationContext).dao(), applicationContext)
         setContent {
-            // Theme choice from About: system (default) / light / dark.
+            // Theme choice from About: system (default) / light / dark + 5 color palettes.
             val themeMode by repository
                 .observeSetting(TraceDatabase.KEY_THEME_MODE)
                 .collectAsState(initial = null)
             val dynamicPref by repository
                 .observeSetting(TraceDatabase.KEY_DYNAMIC_COLOR)
+                .collectAsState(initial = null)
+            val palettePref by repository
+                .observeSetting(TraceDatabase.KEY_COLOR_PALETTE)
                 .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
@@ -38,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             val dynamicColor = dynamicPref != "false"
+            val palette = TracePalette.fromId(palettePref)
             SideEffect {
                 if (appLock == "true") {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -57,7 +62,7 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-            TraceTheme(darkTheme = dark, dynamicColor = dynamicColor) {
+            TraceTheme(darkTheme = dark, dynamicColor = dynamicColor, palette = palette) {
                 TraceApp(repository)
             }
         }

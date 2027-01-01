@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -329,6 +330,9 @@ internal fun AboutScreen(
     val dynamicPref by repository
         .observeSetting(TraceDatabase.KEY_DYNAMIC_COLOR)
         .collectAsState(initial = null)
+    val palettePref by repository
+        .observeSetting(TraceDatabase.KEY_COLOR_PALETTE)
+        .collectAsState(initial = null)
     var alertsOn by remember { mutableStateOf(true) }
     var lastBackupAt by remember { mutableStateOf<Long?>(null) }
     var lastAutoBackupAt by remember { mutableStateOf<Long?>(null) }
@@ -583,6 +587,65 @@ internal fun AboutScreen(
                     label = { it.second },
                     onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
                 )
+                val darkNow = LocalTraceDarkTheme.current
+                val activePalette = TracePalette.fromId(palettePref)
+                val dynamicActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicPref != "false"
+                Spacer(Modifier.height(8.dp))
+                SectionLabel("Accent color")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TracePalette.entries.forEach { palette ->
+                        val selected = !dynamicActive && activePalette == palette
+                        val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
+                        Surface(
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    scope.launch {
+                                        repository.setColorPalette(palette.id)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            repository.setDynamicColorEnabled(false)
+                                        }
+                                    }
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        TraceVectorIcon(
+                                            kind = TraceIconKind.CHECK,
+                                            size = 16.dp,
+                                            tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                        )
+                                    }
+                                }
+                                Text(
+                                    palette.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

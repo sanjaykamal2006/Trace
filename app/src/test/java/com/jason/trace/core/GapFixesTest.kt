@@ -324,4 +324,16 @@ class GapFixesTest {
         val decOnly = TransactionFilter.filter(listOf(nov, dec), "", null, fromMillis = decStart, toMillis = decEnd)
         assertEquals(listOf(dec), decOnly)
     }
+
+    @Test
+    fun `TracePalette exposes 5 distinct color themes and resolves fallback`() {
+        val all = com.jason.trace.ui.TracePalette.entries
+        assertEquals(5, all.size)
+        assertEquals(5, all.map { it.id }.toSet().size)
+        assertEquals(com.jason.trace.ui.TracePalette.LIME, com.jason.trace.ui.TracePalette.fromId("unknown"))
+        assertEquals(com.jason.trace.ui.TracePalette.OCEAN, com.jason.trace.ui.TracePalette.fromId("ocean"))
+        assertEquals(com.jason.trace.ui.TracePalette.IRIS, com.jason.trace.ui.TracePalette.fromId("iris"))
+        assertEquals(com.jason.trace.ui.TracePalette.TERRACOTTA, com.jason.trace.ui.TracePalette.fromId("terracotta"))
+        assertEquals(com.jason.trace.ui.TracePalette.TEAL, com.jason.trace.ui.TracePalette.fromId("teal"))
+    }
 }
