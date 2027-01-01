@@ -65,7 +65,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(120.dp)) {
+                Canvas(Modifier.size(160.dp)) {
                     val stroke = 16.dp.toPx()
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     val topLeft = Offset(stroke / 2, stroke / 2)
@@ -86,16 +86,23 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                         start += sweep
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         Money.formatPaise(totalPaise),
                         fontWeight = FontWeight.ExtraBold,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         "spent",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
@@ -162,12 +169,106 @@ fun DailySpendBarsCard(
 ) {
     if (dailyPaise.isEmpty() || dailyPaise.all { it <= 0 }) return
     val max = dailyPaise.max().coerceAtLeast(1)
-    // Ensure at least 7 bar slots so Day 1 does not stretch into a single full-width slab.
-    val displaySlots = if (dailyPaise.size < 7) {
-        dailyPaise + List(7 - dailyPaise.size) { 0L }
-    } else {
-        dailyPaise
+    val activeDays = dailyPaise.count { it > 0L }
+    val totalPeriodPaise = dailyPaise.filter { it > 0L }.sum()
+    val avgActiveDayPaise = totalPeriodPaise / activeDays.coerceAtLeast(1)
+    val peakDayNumber = dailyPaise.indexOfFirst { it == max }.takeIf { it >= 0 }?.plus(1) ?: 1
+
+    if (activeDays < 3) {
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Daily pace")
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "$activeDays ${if (activeDays == 1) "active day" else "active days"}",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "Peak · Day $peakDayNumber",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                Money.formatPaise(max),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "Daily average",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                Money.formatPaise(avgActiveDayPaise),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Daily bar chart unlocks automatically once 3 days have spending.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
     }
+
+    val displaySlots = dailyPaise
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow

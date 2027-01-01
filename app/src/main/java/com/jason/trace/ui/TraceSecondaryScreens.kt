@@ -20,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -67,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -563,113 +567,6 @@ internal fun AboutScreen(
 
         Spacer(Modifier.height(24.dp))
         Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-            SectionLabel("Appearance")
-        }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = segmentedShape(0, 1),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PixelPrefRow(
-                    icon = TraceIconKind.PALETTE,
-                    title = "Theme",
-                    subtitle = "Matches Pixel system theme or forces Light / Dark"
-                )
-                val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
-                val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
-                ExpressiveSegmentedRow(
-                    options = modes,
-                    selected = currentMode,
-                    label = { it.second },
-                    onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
-                )
-                val darkNow = LocalTraceDarkTheme.current
-                val activePalette = TracePalette.fromId(palettePref)
-                val dynamicActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicPref != "false"
-                Spacer(Modifier.height(8.dp))
-                SectionLabel("Accent color")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TracePalette.entries.forEach { palette ->
-                        val selected = !dynamicActive && activePalette == palette
-                        val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
-                        Surface(
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    scope.launch {
-                                        repository.setColorPalette(palette.id)
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            repository.setDynamicColorEnabled(false)
-                                        }
-                                    }
-                                }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(swatchColor),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (selected) {
-                                        TraceVectorIcon(
-                                            kind = TraceIconKind.CHECK,
-                                            size = 16.dp,
-                                            tint = if (darkNow) Color(0xFF11140F) else Color.White
-                                        )
-                                    }
-                                }
-                                Text(
-                                    palette.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Pixel wallpaper colors (Material You)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        PixelSwitch(
-                            checked = dynamicPref != "false",
-                            onCheckedChange = { enabled ->
-                                scope.launch { repository.setDynamicColorEnabled(enabled) }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             SectionLabel("Settings & tools")
         }
         val captureSummary = buildString {
@@ -803,6 +700,113 @@ internal fun AboutScreen(
                             )
                         }
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            SectionLabel("Appearance")
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = segmentedShape(0, 1),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PixelPrefRow(
+                    icon = TraceIconKind.PALETTE,
+                    title = "Theme",
+                    subtitle = "App theme & accent"
+                )
+                val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+                val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
+                ExpressiveSegmentedRow(
+                    options = modes,
+                    selected = currentMode,
+                    label = { it.second },
+                    onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
+                )
+                val darkNow = LocalTraceDarkTheme.current
+                val activePalette = TracePalette.fromId(palettePref)
+                val dynamicActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicPref != "false"
+                Spacer(Modifier.height(8.dp))
+                SectionLabel("Accent color")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TracePalette.entries.forEach { palette ->
+                        val selected = !dynamicActive && activePalette == palette
+                        val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
+                        Surface(
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    scope.launch {
+                                        repository.setColorPalette(palette.id)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            repository.setDynamicColorEnabled(false)
+                                        }
+                                    }
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        TraceVectorIcon(
+                                            kind = TraceIconKind.CHECK,
+                                            size = 16.dp,
+                                            tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                        )
+                                    }
+                                }
+                                Text(
+                                    palette.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Pixel wallpaper colors (Material You)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        PixelSwitch(
+                            checked = dynamicPref != "false",
+                            onCheckedChange = { enabled ->
+                                scope.launch { repository.setDynamicColorEnabled(enabled) }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -974,9 +978,14 @@ internal fun AboutScreen(
                         if (!listenerOn) {
                             TextButton(
                                 onClick = { onOpenRestrictedGuide("Notification access") },
-                                contentPadding = PaddingValues(0.dp)
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(top = 4.dp)
                             ) {
-                                Text("Greyed out? Unlock Restricted settings in App Info", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "Greyed out? Unlock Restricted settings in App Info",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                         Row(
@@ -1648,8 +1657,15 @@ private fun PasswordDialog(
 
 // ---------------------------------------------------------------- Splits
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SplitsScreen(repository: TraceRepository) {
+internal fun SplitsScreen(
+    repository: TraceRepository,
+    listState: LazyListState,
+    showCreateSheet: Boolean,
+    onDismissCreateSheet: () -> Unit,
+    onOpenCreateSheet: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     val splits by repository.splits.collectAsState(initial = emptyList())
     val shares by repository.splitShares.collectAsState(initial = emptyList())
@@ -1668,18 +1684,19 @@ internal fun SplitsScreen(repository: TraceRepository) {
         shares.map { BillSplit.Share(it.personName, it.amountPaise) },
         shares.map { it.settled }
     )
+    val totalOwedPaise = balances.values.sum()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("Split a bill", style = MaterialTheme.typography.headlineMedium)
+            Text("Splits", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "You paid, friends owe their share. Trace remembers " +
-                    "until they settle up.",
+                "You paid, friends owe their share. Trace remembers until they settle up.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -1689,17 +1706,21 @@ internal fun SplitsScreen(repository: TraceRepository) {
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SectionLabel(
-                            "Owed to you",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        SectionLabel("Owed to you")
+                        Text(
+                            Money.formatPaise(totalOwedPaise),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.ExtraBold
                         )
                         balances.forEach { (name, amount) ->
                             Row(
@@ -1709,14 +1730,16 @@ internal fun SplitsScreen(repository: TraceRepository) {
                             ) {
                                 Text(name, fontWeight = FontWeight.Bold)
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         Money.formatPaise(amount),
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -1726,172 +1749,40 @@ internal fun SplitsScreen(repository: TraceRepository) {
                 }
             }
         }
-        item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PixelTonalTextField(
-                        value = title,
-                        onValueChange = {
-                            title = it
-                            if (!categoryManual) {
-                                splitCategory = Categories.categoriseFromText(it, it)
-                                    .takeUnless { cat -> cat == Categories.UNCATEGORISED } ?: "Food"
-                            }
-                        },
-                        placeholder = "What was it? (e.g. Dinner)",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    PixelTonalTextField(
-                        value = totalText,
-                        onValueChange = { totalText = it },
-                        placeholder = "Total you paid (₹)",
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    PixelTonalTextField(
-                        value = peopleText,
-                        onValueChange = { peopleText = it },
-                        placeholder = "People, comma separated (Rahul, Priya)",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    ExpressiveSegmentedRow(
-                        options = listOf(false, true),
-                        selected = customMode,
-                        label = { if (it) "Custom amounts" else "Equal split" },
-                        onSelect = { customMode = it }
-                    )
-                    if (customMode) {
-                        PixelTonalTextField(
-                            value = customText,
-                            onValueChange = { customText = it },
-                            placeholder = "Their amounts ₹, comma separated (400, 250)",
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Add my share as an expense",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        PixelSwitch(
-                            checked = addAsExpense,
-                            onCheckedChange = { addAsExpense = it }
-                        )
-                    }
-                    if (addAsExpense) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(Categories.builtIn.filter { it != Categories.UNCATEGORISED }) { cat ->
-                                CategoryChip(
-                                    label = cat,
-                                    color = CategoryColors.forCategory(cat),
-                                    selected = splitCategory == cat
-                                ) {
-                                    splitCategory = cat
-                                    categoryManual = true
-                                }
-                            }
-                        }
-                    }
-                    error?.let {
-                        Text(
-                            it,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    ExpressivePillButton(
-                        onClick = {
-                            val total = Money.parseRupeesToPaise(totalText)
-                            val people = peopleText.split(',')
-                                .map { it.trim() }.filter { it.isNotEmpty() }
-                            if (total == null) {
-                                error = "Enter the total amount"
-                                return@ExpressivePillButton
-                            }
-                            if (people.isEmpty()) {
-                                error = "Add at least one person"
-                                return@ExpressivePillButton
-                            }
-                            val result = runCatching {
-                                if (customMode) {
-                                    val amounts = customText.split(',')
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() }
-                                        .map {
-                                            Money.parseRupeesToPaise(it)
-                                                ?: error("Check the custom amounts")
-                                        }
-                                    require(amounts.size == people.size) {
-                                        "One amount per person, in the same order"
-                                    }
-                                    BillSplit.customSplit(
-                                        total,
-                                        people.zip(amounts).map { (name, amount) ->
-                                            BillSplit.Share(name, amount)
-                                        }
-                                    )
-                                } else {
-                                    BillSplit.equalSplit(total, people)
-                                }
-                            }
-                            result.onFailure {
-                                error = it.message ?: "Could not split that"
-                            }.onSuccess { (yourShare, splitShares) ->
-                                error = null
-                                val splitTitle = title.trim().ifEmpty { "Split bill" }
-                                scope.launch {
-                                    repository.addSplit(
-                                        splitTitle, total, yourShare, splitShares
-                                    )
-                                    if (addAsExpense && yourShare > 0) {
-                                        repository.addTransaction(
-                                            TransactionEntity(
-                                                amountPaise = yourShare,
-                                                merchant = splitTitle,
-                                                category = splitCategory,
-                                                direction = Direction.DEBIT.name,
-                                                timestampMillis = System.currentTimeMillis(),
-                                                note = "My share of a split bill"
-                                            )
-                                        )
-                                    }
-                                }
-                                title = ""
-                                totalText = ""
-                                peopleText = ""
-                                customText = ""
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) { Text("Split it") }
-                }
-            }
-        }
         if (splits.isEmpty()) {
             item {
-                Text(
-                    "No splits yet. Your first dinner with friends goes here.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressivePolygonBadge(size = 64.dp, vertices = 8) {
+                            TraceVectorIcon(kind = TraceIconKind.SPLITS, size = 24.dp)
+                        }
+                        Text(
+                            "No active splits",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Your shared dinners, trips, and bills with friends appear here.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ExpressiveTonalPillButton(onClick = onOpenCreateSheet) {
+                            Text("Split a bill")
+                        }
+                    }
+                }
             }
         }
         items(splits, key = { it.id }) { split ->
@@ -1921,7 +1812,9 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                 "Total ${Money.formatPaise(split.totalPaise)} · " +
                                     "your share ${Money.formatPaise(split.yourSharePaise)}",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                )
                             )
                         }
                         TextButton(onClick = {
@@ -1952,7 +1845,9 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                     Text(
                                         "${share.personName} · " +
                                             Money.formatPaise(share.amountPaise),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
                                         fontWeight = FontWeight.SemiBold,
                                         textDecoration = if (share.settled) TextDecoration.LineThrough else null,
                                         color = if (share.settled) {
@@ -1994,7 +1889,168 @@ internal fun SplitsScreen(repository: TraceRepository) {
                 }
             }
         }
-        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (showCreateSheet) {
+        PixelBottomSheet(
+            onDismissRequest = onDismissCreateSheet,
+            title = "Split a bill",
+            subtitle = "You paid, friends owe their share."
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PixelTonalTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        if (!categoryManual) {
+                            splitCategory = Categories.categoriseFromText(it, it)
+                                .takeUnless { cat -> cat == Categories.UNCATEGORISED } ?: "Food"
+                        }
+                    },
+                    placeholder = "What was it? (e.g. Dinner)",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PixelTonalTextField(
+                    value = totalText,
+                    onValueChange = { totalText = it },
+                    placeholder = "Total you paid (₹)",
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PixelTonalTextField(
+                    value = peopleText,
+                    onValueChange = { peopleText = it },
+                    placeholder = "People, comma separated (Rahul, Priya)",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ExpressiveSegmentedRow(
+                    options = listOf(false, true),
+                    selected = customMode,
+                    label = { if (it) "Custom amounts" else "Equal split" },
+                    onSelect = { customMode = it }
+                )
+                if (customMode) {
+                    PixelTonalTextField(
+                        value = customText,
+                        onValueChange = { customText = it },
+                        placeholder = "Their amounts ₹, comma separated (400, 250)",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Add my share as an expense",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    PixelSwitch(
+                        checked = addAsExpense,
+                        onCheckedChange = { addAsExpense = it }
+                    )
+                }
+                if (addAsExpense) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Categories.builtIn.filter { it != Categories.UNCATEGORISED }.take(6).forEach { cat ->
+                            CategoryChip(
+                                label = cat,
+                                color = CategoryColors.forCategory(cat),
+                                selected = splitCategory == cat
+                            ) {
+                                splitCategory = cat
+                                categoryManual = true
+                            }
+                        }
+                    }
+                }
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        val total = Money.parseRupeesToPaise(totalText)
+                        val people = peopleText.split(',')
+                            .map { it.trim() }.filter { it.isNotEmpty() }
+                        if (total == null) {
+                            error = "Enter the total amount"
+                            return@ExpressivePillButton
+                        }
+                        if (people.isEmpty()) {
+                            error = "Add at least one person"
+                            return@ExpressivePillButton
+                        }
+                        val result = runCatching {
+                            if (customMode) {
+                                val amounts = customText.split(',')
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .map {
+                                        Money.parseRupeesToPaise(it)
+                                            ?: error("Check the custom amounts")
+                                    }
+                                require(amounts.size == people.size) {
+                                    "One amount per person, in the same order"
+                                }
+                                BillSplit.customSplit(
+                                    total,
+                                    people.zip(amounts).map { (name, amount) ->
+                                        BillSplit.Share(name, amount)
+                                    }
+                                )
+                            } else {
+                                BillSplit.equalSplit(total, people)
+                            }
+                        }
+                        result.onFailure {
+                            error = it.message ?: "Could not split that"
+                        }.onSuccess { (yourShare, splitShares) ->
+                            error = null
+                            val splitTitle = title.trim().ifEmpty { "Split bill" }
+                            scope.launch {
+                                repository.addSplit(
+                                    splitTitle, total, yourShare, splitShares
+                                )
+                                if (addAsExpense && yourShare > 0) {
+                                    repository.addTransaction(
+                                        TransactionEntity(
+                                            amountPaise = yourShare,
+                                            merchant = splitTitle,
+                                            category = splitCategory,
+                                            direction = Direction.DEBIT.name,
+                                            timestampMillis = System.currentTimeMillis(),
+                                            note = "My share of a split bill"
+                                        )
+                                    )
+                                }
+                            }
+                            title = ""
+                            totalText = ""
+                            peopleText = ""
+                            customText = ""
+                            onDismissCreateSheet()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) { Text("Split it") }
+            }
+        }
     }
 }
 
@@ -2144,12 +2200,16 @@ private fun ProfileCard(repository: TraceRepository) {
                 Text(
                     name?.ifBlank { null } ?: "Your name",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    bio?.ifBlank { null } ?: "Local SQLCipher vault · Tap edit",
+                    bio?.ifBlank { null } ?: "Local encrypted vault",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             ExpressiveTonalPillButton(

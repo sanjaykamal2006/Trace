@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,6 +98,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -412,14 +415,33 @@ fun TraceApp(repository: TraceRepository) {
         screen = Screen.ADD
     }
 
+    val nowMonthCal = remember { Calendar.getInstance() }
+    val defaultHomeYm = remember(nowMonthCal) {
+        TransactionFilter.YearMonthKey(
+            nowMonthCal.get(Calendar.YEAR),
+            nowMonthCal.get(Calendar.MONTH) + 1
+        )
+    }
+    var homeSelectedMonth by remember { mutableStateOf<TransactionFilter.YearMonthKey?>(defaultHomeYm) }
+    var showHomeMonthSheet by remember { mutableStateOf(false) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val homeListState = rememberLazyListState()
-    val fabExpanded by remember {
+    val splitsListState = rememberLazyListState()
+    val homeFabExpanded by remember {
         derivedStateOf {
             homeListState.firstVisibleItemIndex == 0 &&
                 homeListState.firstVisibleItemScrollOffset < 80
         }
     }
+    val splitsFabExpanded by remember {
+        derivedStateOf {
+            splitsListState.firstVisibleItemIndex == 0 &&
+                splitsListState.firstVisibleItemScrollOffset < 80
+        }
+    }
+    var showSplitBuilderSheet by remember { mutableStateOf(false) }
+    var summaryExportAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val done = onboardingDone
@@ -457,7 +479,10 @@ fun TraceApp(repository: TraceRepository) {
                                         reviewPrefill = null
                                         screen = Screen.HOME
                                     }) {
-                                        TraceVectorIcon(kind = TraceIconKind.BACK, size = 24.dp)
+                                        TraceVectorIcon(
+                                            kind = if (screen == Screen.ADD) TraceIconKind.CLOSE else TraceIconKind.BACK,
+                                            size = 24.dp
+                                        )
                                     }
                                 }
                             },
@@ -485,6 +510,34 @@ fun TraceApp(repository: TraceRepository) {
                                 }
                             },
                             actions = {
+                                if (screen == Screen.HOME) {
+                                    val homeMonthLabel = remember(homeSelectedMonth) {
+                                        homeSelectedMonth?.let { ym ->
+                                            val c = Calendar.getInstance().apply { set(ym.year, ym.month - 1, 1) }
+                                            SimpleDateFormat("MMM yyyy", Locale.ENGLISH).format(c.time)
+                                        } ?: "All months"
+                                    }
+                                    Surface(
+                                        onClick = { showHomeMonthSheet = true },
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                homeMonthLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                            TraceVectorIcon(kind = TraceIconKind.CHEVRON_DOWN, size = 16.dp)
+                                        }
+                                    }
+                                }
                                 if (screen != Screen.ADD && pendingReview.isNotEmpty() && screen != Screen.REVIEW) {
                                     IconButton(onClick = { screen = Screen.REVIEW }) {
                                         BadgedBox(
@@ -498,25 +551,21 @@ fun TraceApp(repository: TraceRepository) {
                                         }
                                     }
                                 }
-                                if (screen == Screen.SUMMARY || screen == Screen.SPLITS || screen == Screen.ABOUT) {
-                                    ExpressiveTonalPillButton(
-                                        onClick = ::openAdd,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                        modifier = Modifier.padding(end = 8.dp)
+                                if (screen == Screen.SUMMARY && summaryExportAction != null) {
+                                    IconButton(
+                                        onClick = { summaryExportAction?.invoke() }
                                     ) {
-                                        TraceVectorIcon(kind = TraceIconKind.ADD, size = 16.dp)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Add")
+                                        TraceVectorIcon(kind = TraceIconKind.DOWNLOAD, size = 24.dp)
                                     }
                                 }
                             }
                         )
                     },
                     floatingActionButton = {
-                        if (screen == Screen.HOME) {
-                            ExtendedFloatingActionButton(
+                        when (screen) {
+                            Screen.HOME -> ExtendedFloatingActionButton(
                                 onClick = ::openAdd,
-                                expanded = fabExpanded,
+                                expanded = homeFabExpanded,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -527,6 +576,20 @@ fun TraceApp(repository: TraceRepository) {
                                     Text("Add expense", fontWeight = FontWeight.Bold)
                                 }
                             )
+                            Screen.SPLITS -> ExtendedFloatingActionButton(
+                                onClick = { showSplitBuilderSheet = true },
+                                expanded = splitsFabExpanded,
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                icon = {
+                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
+                                },
+                                text = {
+                                    Text("Split a bill", fontWeight = FontWeight.Bold)
+                                }
+                            )
+                            else -> Unit
                         }
                     },
                     bottomBar = {
@@ -633,17 +696,29 @@ fun TraceApp(repository: TraceRepository) {
                             Screen.HOME -> HomeScreen(
                                 repository = repository,
                                 listState = homeListState,
+                                selectedMonth = homeSelectedMonth,
+                                showMonthSheet = showHomeMonthSheet,
+                                onDismissMonthSheet = { showHomeMonthSheet = false },
+                                onSelectMonth = { homeSelectedMonth = it },
                                 pendingReviewCount = pendingReview.size,
                                 autoTrackingEnabled = autoTrackingText == "true",
                                 onOpenReview = { screen = Screen.REVIEW },
-                                onOpenSummary = { screen = Screen.SUMMARY },
                                 onEnableAutoTracking = ::requestSmsPermission,
                                 onOpenGuide = { showOnboardingGuide = true },
                                 onAdd = ::openAdd,
                                 onEdit = { editing = it; reviewPrefill = null; screen = Screen.ADD }
                             )
-                            Screen.SUMMARY -> SummaryScreen(repository = repository)
-                            Screen.SPLITS -> SplitsScreen(repository = repository)
+                            Screen.SUMMARY -> SummaryScreen(
+                                repository = repository,
+                                onBindExportAction = { summaryExportAction = it }
+                            )
+                            Screen.SPLITS -> SplitsScreen(
+                                repository = repository,
+                                listState = splitsListState,
+                                showCreateSheet = showSplitBuilderSheet,
+                                onDismissCreateSheet = { showSplitBuilderSheet = false },
+                                onOpenCreateSheet = { showSplitBuilderSheet = true }
+                            )
                             Screen.ADD -> AddEditScreen(
                                 repository = repository,
                                 existing = editing,
@@ -804,10 +879,13 @@ private fun dayLabel(millis: Long): String {
 private fun HomeScreen(
     repository: TraceRepository,
     listState: LazyListState,
+    selectedMonth: TransactionFilter.YearMonthKey?,
+    showMonthSheet: Boolean,
+    onDismissMonthSheet: () -> Unit,
+    onSelectMonth: (TransactionFilter.YearMonthKey?) -> Unit,
     pendingReviewCount: Int,
     autoTrackingEnabled: Boolean,
     onOpenReview: () -> Unit,
-    onOpenSummary: () -> Unit,
     onEnableAutoTracking: () -> Unit,
     onOpenGuide: () -> Unit,
     onAdd: () -> Unit,
@@ -817,7 +895,6 @@ private fun HomeScreen(
     val budgetText by repository.monthlyBudgetPaise.collectAsState(initial = null)
     val budgetPaise = budgetText?.toLongOrNull()
     var showBudgetDialog by remember { mutableStateOf(false) }
-    var checklistDismissed by remember { mutableStateOf(false) }
 
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -833,13 +910,11 @@ private fun HomeScreen(
         now.get(Calendar.MONTH) + 1
     )
     val snapshots = remember(transactions) { transactions.map { it.toSnapshot() } }
-    val monthsAvailable = remember(snapshots) {
-        TransactionFilter.monthsPresent(snapshots)
+    val monthsAvailable = remember(snapshots, currentYm) {
+        val present = TransactionFilter.monthsPresent(snapshots)
+        if (currentYm in present || present.isEmpty()) present else listOf(currentYm) + present
     }
-    // Null means "All" (entire imported history); defaults to current calendar month.
-    var selectedMonth by remember { mutableStateOf<TransactionFilter.YearMonthKey?>(currentYm) }
-    val effectiveMonth = selectedMonth?.takeIf { it in monthsAvailable }
-
+    val effectiveMonth = selectedMonth
     val isCurrentSelectedMonth = effectiveMonth == currentYm
     val summary = remember(snapshots, effectiveMonth) {
         if (effectiveMonth != null) {
@@ -878,12 +953,21 @@ private fun HomeScreen(
     }
     val budgetStatus = BudgetAlerts.evaluate(summary.totalSpentPaise, budgetPaise)
     val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.ENGLISH) }
-    val shortMonthFmt = remember { SimpleDateFormat("MMM ''yy", Locale.ENGLISH) }
-    fun formatYm(ym: TransactionFilter.YearMonthKey, short: Boolean = false): String {
+    fun formatYm(ym: TransactionFilter.YearMonthKey): String {
         val c = Calendar.getInstance().apply { set(ym.year, ym.month - 1, 1) }
-        return (if (short) shortMonthFmt else monthFmt).format(c.time)
+        return monthFmt.format(c.time)
     }
-    val periodLabel = effectiveMonth?.let { formatYm(it) } ?: "All imported months"
+    val periodLabel = effectiveMonth?.let { formatYm(it) } ?: "All months"
+
+    val receivedPaise = remember(snapshots, effectiveMonth) {
+        val range = effectiveMonth?.let {
+            TransactionFilter.monthBounds(it.year, it.month)
+        }
+        snapshots.filter { tx ->
+            tx.direction == Direction.CREDIT &&
+                (range == null || tx.timestampMillis in range.first until range.second)
+        }.sumOf { it.amountPaise }
+    }
 
     val presentCategories = remember(snapshots) {
         TransactionFilter.categoriesPresent(snapshots)
@@ -928,243 +1012,17 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (monthsAvailable.size > 1) {
-                        val curIdx = effectiveMonth?.let { monthsAvailable.indexOf(it) } ?: -1
-                        val canPrev = effectiveMonth != null && curIdx in 0 until monthsAvailable.lastIndex
-                        val canNext = effectiveMonth != null && curIdx > 0
-                        Surface(
-                            onClick = { if (canPrev) selectedMonth = monthsAvailable[curIdx + 1] },
-                            enabled = canPrev,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                alpha = if (canPrev) 1f else 0.4f
-                            ),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                TraceVectorIcon(kind = TraceIconKind.BACK, size = 16.dp)
-                            }
-                        }
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            periodLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (monthsAvailable.size > 1) {
-                        val curIdx = effectiveMonth?.let { monthsAvailable.indexOf(it) } ?: -1
-                        val canNext = effectiveMonth != null && curIdx > 0
-                        Surface(
-                            onClick = { if (canNext) selectedMonth = monthsAvailable[curIdx - 1] },
-                            enabled = canNext,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                                alpha = if (canNext) 1f else 0.4f
-                            ),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
-                            }
-                        }
-                    }
-                }
-                if (monthsAvailable.size > 1) {
-                    TextButton(
-                        onClick = {
-                            selectedMonth = if (effectiveMonth == null) currentYm else null
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            if (effectiveMonth == null) "By month" else "Show all",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-            if (monthsAvailable.size > 1) {
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(monthsAvailable) { ym ->
-                        val active = effectiveMonth == ym
-                        val count = remember(snapshots, ym) {
-                            val (s, e) = TransactionFilter.monthBounds(ym.year, ym.month)
-                            snapshots.count { it.timestampMillis in s until e }
-                        }
-                        CategoryChip(
-                            label = if (count > 0) "${formatYm(ym, short = true)} ($count)"
-                            else formatYm(ym, short = true),
-                            color = null,
-                            selected = active
-                        ) {
-                            selectedMonth = ym
-                            if (datePreset != TransactionFilter.DatePreset.ALL) {
-                                datePreset = TransactionFilter.DatePreset.ALL
-                            }
-                        }
-                    }
-                    item {
-                        CategoryChip(
-                            label = "All (${snapshots.size})",
-                            color = null,
-                            selected = effectiveMonth == null
-                        ) { selectedMonth = null }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                Money.formatPaise(summary.totalSpentPaise),
-                style = MaterialTheme.typography.displayLarge
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        "${summary.transactionCount} txn${if (summary.transactionCount == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        "${Money.formatPaise(summary.averagePerDayPaise)}/day avg",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                val receivedPaise = remember(snapshots, effectiveMonth) {
-                    val range = effectiveMonth?.let {
-                        TransactionFilter.monthBounds(it.year, it.month)
-                    }
-                    snapshots.filter { tx ->
-                        tx.direction == Direction.CREDIT &&
-                            (range == null || tx.timestampMillis in range.first until range.second)
-                    }.sumOf { it.amountPaise }
-                }
-                if (receivedPaise > 0L) {
-                    val dark = LocalTraceDarkTheme.current
-                    Surface(
-                        color = if (dark) TracePositiveBgDark else TracePositiveBg,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "+${Money.formatPaise(receivedPaise)} in",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (dark) TracePositiveDark else TracePositive,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-            if (!autoTrackingEnabled && budgetPaise == null && !checklistDismissed) {
-                Spacer(Modifier.height(16.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SectionLabel("Quick setup")
-                            TextButton(
-                                onClick = { checklistDismissed = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) { Text("Hide") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExpressiveTonalPillButton(
-                                onClick = onEnableAutoTracking,
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                            ) { Text("Allow SMS") }
-                            ExpressiveOutlinedPillButton(
-                                onClick = { showBudgetDialog = true },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                            ) { Text("Budget") }
-                            ExpressiveOutlinedPillButton(
-                                onClick = onOpenGuide,
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                            ) { Text("Guide") }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            BudgetCard(
-                budgetPaise = budgetPaise,
+            HomeOverviewCard(
+                periodLabel = periodLabel,
                 spentPaise = summary.totalSpentPaise,
-                status = budgetStatus,
-                periodTitle = if (effectiveMonth == null) "Monthly budget (total shown)" else "$periodLabel budget",
+                transactionCount = summary.transactionCount,
+                averagePerDayPaise = summary.averagePerDayPaise,
+                receivedPaise = receivedPaise,
+                budgetPaise = budgetPaise,
+                budgetStatus = budgetStatus,
                 showDailySafe = isCurrentSelectedMonth,
                 onChangeBudget = { showBudgetDialog = true }
             )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ExpressiveQuickActionTile(
-                    label = "Add",
-                    onClick = onAdd,
-                    modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
-                }
-                ExpressiveQuickActionTile(
-                    label = "Summary",
-                    onClick = onOpenSummary,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    TraceVectorIcon(kind = TraceIconKind.SUMMARY, size = 24.dp)
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    ExportCsvButton(transactions)
-                }
-            }
             if (pendingReviewCount > 0) {
                 Spacer(Modifier.height(16.dp))
                 Card(
@@ -1190,99 +1048,91 @@ private fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SectionLabel("Transactions")
-                val hasOlderMonths = remember(snapshots) {
-                    val curY = now.get(Calendar.YEAR)
-                    val curM = now.get(Calendar.MONTH)
-                    snapshots.any { tx ->
-                        Calendar.getInstance().run {
-                            timeInMillis = tx.timestampMillis
-                            get(Calendar.YEAR) != curY || get(Calendar.MONTH) != curM
-                        }
-                    }
-                }
-                if (isFiltering) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "${filtered.size} of ${transactions.size}",
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                } else if (hasOlderMonths) {
-                    Text(
-                        "All months (${transactions.size})",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search merchant, note or category") },
-                    leadingIcon = {
-                        TraceVectorIcon(
-                            kind = TraceIconKind.SEARCH,
-                            size = 24.dp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(50),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
-                    ),
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            TextButton(onClick = { query = "" }) { Text("Clear") }
-                        }
-                    } else null,
-                    modifier = Modifier.weight(1f)
-                )
-                val advancedActive = datePreset != TransactionFilter.DatePreset.ALL ||
-                    effectiveMode != null || minText.isNotBlank() || maxText.isNotBlank()
-                Surface(
-                    onClick = { showFilters = !showFilters },
-                    shape = CircleShape,
-                    color = if (showFilters || advancedActive) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (showFilters || advancedActive) MaterialTheme.colorScheme.onSecondaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(48.dp)
+            if (transactions.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        TraceVectorIcon(kind = TraceIconKind.FILTER, size = 24.dp)
-                        if (advancedActive) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
+                    SectionLabel("Transactions")
+                    if (isFiltering) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "${filtered.size} of ${transactions.size}",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
+                        }
+                    } else if (monthsAvailable.size > 1) {
+                        Text(
+                            "$periodLabel (${filtered.size})",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search merchant, note or category") },
+                        leadingIcon = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.SEARCH,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(50),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
+                        ),
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                TextButton(onClick = { query = "" }) { Text("Clear") }
+                            }
+                        } else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val advancedActive = datePreset != TransactionFilter.DatePreset.ALL ||
+                        effectiveMode != null || minText.isNotBlank() || maxText.isNotBlank()
+                    Surface(
+                        onClick = { showFilters = !showFilters },
+                        shape = CircleShape,
+                        color = if (showFilters || advancedActive) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (showFilters || advancedActive) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            TraceVectorIcon(kind = TraceIconKind.FILTER, size = 24.dp)
+                            if (advancedActive) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
                         }
                     }
                 }
@@ -1362,7 +1212,7 @@ private fun HomeScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        if (presentCategories.isNotEmpty()) {
+        if (transactions.isNotEmpty() && presentCategories.isNotEmpty()) {
             item {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1391,6 +1241,7 @@ private fun HomeScreen(
 
         if (transactions.isEmpty()) {
             item {
+                Spacer(Modifier.height(16.dp))
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -1408,16 +1259,33 @@ private fun HomeScreen(
                         }
                         Text(
                             "Nothing here yet",
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center
                         )
                         Text(
-                            "Try logging ₹250 at Swiggy, or turn on auto-tracking in Profile.",
+                            "Try logging ₹250 at Swiggy, or turn on auto-tracking to import your bank & UPI alerts.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
-                        ExpressivePillButton(onClick = onAdd) {
-                            Text("Add transaction")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExpressivePillButton(onClick = onAdd) {
+                                Text("Add expense")
+                            }
+                            if (!autoTrackingEnabled) {
+                                ExpressiveTonalPillButton(onClick = onEnableAutoTracking) {
+                                    Text("Allow SMS")
+                                }
+                            }
+                        }
+                        if (!autoTrackingEnabled) {
+                            TextButton(onClick = onOpenGuide) {
+                                Text("How trace works")
+                            }
                         }
                     }
                 }
@@ -1494,6 +1362,264 @@ private fun HomeScreen(
                 saveBudget(repository, paise)
             }
         )
+    }
+
+    if (showMonthSheet) {
+        PixelBottomSheet(
+            onDismissRequest = onDismissMonthSheet,
+            title = "Select month",
+            subtitle = "Switch between individual months or view all imported history."
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val monthOptions: List<TransactionFilter.YearMonthKey?> = listOf(null) + monthsAvailable
+                monthOptions.forEachIndexed { idx, ym ->
+                    val selected = selectedMonth == ym
+                    val label = ym?.let { formatYm(it) } ?: "All months"
+                    val count = remember(snapshots, ym) {
+                        if (ym == null) snapshots.size
+                        else {
+                            val (s, e) = TransactionFilter.monthBounds(ym.year, ym.month)
+                            snapshots.count { it.timestampMillis in s until e }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            onSelectMonth(ym)
+                            if (ym != null && datePreset != TransactionFilter.DatePreset.ALL) {
+                                datePreset = TransactionFilter.DatePreset.ALL
+                            }
+                            onDismissMonthSheet()
+                        },
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        shape = segmentedShape(idx, monthOptions.size),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "$count txn${if (count == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (selected) {
+                                    TraceVectorIcon(
+                                        kind = TraceIconKind.CHECK,
+                                        size = 16.dp,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeOverviewCard(
+    periodLabel: String,
+    spentPaise: Long,
+    transactionCount: Int,
+    averagePerDayPaise: Long,
+    receivedPaise: Long,
+    budgetPaise: Long?,
+    budgetStatus: BudgetStatus,
+    showDailySafe: Boolean,
+    onChangeBudget: () -> Unit
+) {
+    val dark = LocalTraceDarkTheme.current
+    val warningColor = if (dark) BudgetWarningDark else BudgetWarning
+    val warningBg = if (dark) BudgetWarningBgDark else BudgetWarningBg
+    val overColor = if (dark) BudgetOverDark else BudgetOver
+    val overBg = MaterialTheme.colorScheme.errorContainer
+    val overContent = MaterialTheme.colorScheme.onErrorContainer
+    val barColor = when (budgetStatus.alert) {
+        BudgetAlert.NONE -> MaterialTheme.colorScheme.primary
+        BudgetAlert.WARNING -> warningColor
+        BudgetAlert.OVER -> overColor
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionLabel(periodLabel)
+                ExpressiveTonalPillButton(
+                    onClick = onChangeBudget,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        if (budgetPaise != null && budgetPaise > 0L) "Change budget" else "Set budget",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+            Text(
+                Money.formatPaise(spentPaise),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        "$transactionCount txn${if (transactionCount == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        "${Money.formatPaise(averagePerDayPaise)}/day avg",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                if (receivedPaise > 0L) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "+${Money.formatPaise(receivedPaise)} in",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            if (budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null) {
+                val left = budgetStatus.leftPaise
+                val percent = budgetStatus.percentUsed ?: 0.0
+                val percentText = formatPercent(percent)
+                Spacer(Modifier.height(4.dp))
+                ExpressiveWavyProgressBar(
+                    progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
+                    color = barColor,
+                    height = 8.dp,
+                    wavy = budgetStatus.alert != BudgetAlert.NONE,
+                    animateWave = budgetStatus.alert != BudgetAlert.NONE
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (left >= 0) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise)}"
+                        else "${Money.formatPaise(-left)} over ${Money.formatPaise(budgetPaise)}",
+                        color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                    )
+                    Text(
+                        "$percentText% used",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                    )
+                }
+                if (left > 0 && showDailySafe) {
+                    val nowCal = Calendar.getInstance()
+                    val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                    val daysLeft = (daysInMonth - nowCal.get(Calendar.DAY_OF_MONTH) + 1)
+                        .coerceAtLeast(1)
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "${Money.formatPaise(left / daysLeft)}/day safe · " +
+                                "$daysLeft ${if (daysLeft == 1) "day" else "days"} left",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (budgetStatus.alert != BudgetAlert.NONE) {
+                    Surface(
+                        color = if (budgetStatus.alert == BudgetAlert.OVER) overBg else warningBg,
+                        contentColor = if (budgetStatus.alert == BudgetAlert.OVER) overContent else warningColor,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            TraceVectorIcon(kind = TraceIconKind.WARNING, size = 16.dp)
+                            Text(
+                                when (budgetStatus.alert) {
+                                    BudgetAlert.WARNING ->
+                                        "Heads up — you've used $percentText% of this month's budget."
+                                    BudgetAlert.OVER ->
+                                        "Budget reached — you're at $percentText% of this month's budget."
+                                    BudgetAlert.NONE -> ""
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    "Set a monthly budget to track 80% and 100% alerts.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
     }
 }
 
@@ -1809,11 +1935,20 @@ private fun TransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val metaParts = buildList {
+                    add(tx.category)
+                    when (direction) {
+                        Direction.REFUND -> add(direction.label)
+                        Direction.SELF_TRANSFER -> add("Transfer")
+                        Direction.DEBIT, Direction.CREDIT -> Unit
+                    }
+                    add(date)
+                    if (tx.mergedCount > 0) add("merged ×${tx.mergedCount}")
+                    if (tx.manuallyEdited) add("edited")
+                    if (tx.receiptUri.isNotBlank()) add("receipt")
+                }
                 Text(
-                    "${tx.category} · ${direction.label} · $date" +
-                        (if (tx.mergedCount > 0) " · merged ×${tx.mergedCount}" else "") +
-                        (if (tx.manuallyEdited) " · edited" else "") +
-                        (if (tx.receiptUri.isNotBlank()) " · receipt" else ""),
+                    metaParts.joinToString(" · "),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
@@ -1833,9 +1968,11 @@ private fun TransactionRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 "$sign${Money.formatPaise(tx.amountPaise)}",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
-                color = amountColor
+                color = amountColor,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -1844,8 +1981,46 @@ private fun TransactionRow(
 // ---------------------------------------------------------------- Monthly summary
 
 @Composable
-private fun SummaryScreen(repository: TraceRepository) {
+private fun SummaryScreen(
+    repository: TraceRepository,
+    onBindExportAction: ((() -> Unit)?) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val transactions by repository.transactions.collectAsState(initial = emptyList())
+    val customCategories by repository.customCategories.collectAsState(initial = emptyList())
+    val latestTx by rememberUpdatedState(transactions)
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val rows = latestTx.map { it.toSnapshot() }
+            val csv = CsvExport.toCsv(rows)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(csv.toByteArray(Charsets.UTF_8))
+                    } ?: error("no stream")
+                }.isSuccess
+            }
+            Toast.makeText(
+                context,
+                if (ok) "Exported ${rows.size} transactions" else "Could not save CSV here",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    DisposableEffect(exportLauncher) {
+        onBindExportAction {
+            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            exportLauncher.launch("trace-expenses-$stamp.csv")
+        }
+        onDispose { onBindExportAction(null) }
+    }
+
+    var editingBudgetCategory by remember { mutableStateOf<String?>(null) }
+    var showManageBudgetsSheet by remember { mutableStateOf(false) }
     var monthOffset by remember { mutableStateOf(0) }
     val cal = remember(monthOffset) {
         Calendar.getInstance().apply {
@@ -1994,10 +2169,31 @@ private fun SummaryScreen(repository: TraceRepository) {
                     Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    SectionLabel("Where it went")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel("Where it went")
+                        TextButton(
+                            onClick = { showManageBudgetsSheet = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text("Manage budgets", fontWeight = FontWeight.Bold)
+                        }
+                    }
                     summary.byCategory.forEach { spend ->
                         val color = CategoryColors.forCategory(spend.category)
-                        Column {
+                        val catBudgetText by repository.observeCategoryBudget(spend.category)
+                            .collectAsState(initial = null)
+                        val catBudgetPaise = catBudgetText?.toLongOrNull()?.takeIf { it > 0L }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { editingBudgetCategory = spend.category }
+                                .padding(vertical = 4.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2018,7 +2214,9 @@ private fun SummaryScreen(repository: TraceRepository) {
                                 Text(
                                     "${Money.formatPaise(spend.netPaise)} · " +
                                         "${(spend.shareOfTotal * 100).toInt()}%",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -2029,15 +2227,27 @@ private fun SummaryScreen(repository: TraceRepository) {
                             ExpressiveWavyProgressBar(
                                 progress = fraction,
                                 color = color,
-                                height = 16.dp,
+                                height = 8.dp,
                                 wavy = true,
                                 animateWave = false
                             )
-                            CategoryBudgetRow(
-                                repository = repository,
-                                category = spend.category,
-                                spentPaise = spend.netPaise
-                            )
+                            if (catBudgetPaise != null) {
+                                Spacer(Modifier.height(4.dp))
+                                val left = catBudgetPaise - spend.netPaise
+                                Text(
+                                    if (left >= 0) {
+                                        "Budget ${Money.formatPaise(catBudgetPaise)} · ${Money.formatPaise(left)} left"
+                                    } else {
+                                        "Budget ${Money.formatPaise(catBudgetPaise)} · ${Money.formatPaise(-left)} over"
+                                    },
+                                    color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -2153,18 +2363,76 @@ private fun SummaryScreen(repository: TraceRepository) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-
-        ExportCsvButton(
-            transactions,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        )
-        Text(
-            "Covers all months via Android document picker without storage permission.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showManageBudgetsSheet) {
+        val budgetCategories = Categories.builtIn + customCategories.map { it.name }
+        PixelBottomSheet(
+            onDismissRequest = { showManageBudgetsSheet = false },
+            title = "Category budgets",
+            subtitle = "Tap any category to set or clear a monthly cap."
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                budgetCategories.forEachIndexed { idx, cat ->
+                    val catBudgetText by repository.observeCategoryBudget(cat).collectAsState(initial = null)
+                    val catBudgetPaise = catBudgetText?.toLongOrNull()?.takeIf { it > 0L }
+                    Surface(
+                        onClick = { editingBudgetCategory = cat },
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = segmentedShape(idx, budgetCategories.size),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(8.dp).clip(CircleShape)
+                                        .background(CategoryColors.forCategory(cat))
+                                )
+                                Text(
+                                    cat,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text(
+                                catBudgetPaise?.let { Money.formatPaise(it) } ?: "Set cap",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = if (catBudgetPaise != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingBudgetCategory?.let { cat ->
+        val catBudgetText by repository.observeCategoryBudget(cat).collectAsState(initial = null)
+        val catBudgetPaise = catBudgetText?.toLongOrNull()?.takeIf { it > 0L }
+        BudgetDialog(
+            currentPaise = catBudgetPaise,
+            onDismiss = { editingBudgetCategory = null },
+            onSave = { paise ->
+                editingBudgetCategory = null
+                scope.launch { repository.setCategoryBudgetPaise(cat, paise) }
+            },
+            title = "$cat budget",
+            subtitle = "Set a monthly spending cap for $cat (0 to clear).",
+            placeholder = "Budget in ₹ (e.g. 3000)"
+        )
     }
 }
 
@@ -2234,7 +2502,12 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
         Column(Modifier.padding(16.dp)) {
             SectionLabel(label)
             Spacer(Modifier.height(8.dp))
-            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -2305,6 +2578,8 @@ private fun AddEditScreen(
     var note by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialNote) }
     var error by remember { mutableStateOf<String?>(null) }
     var newCustomCategory by remember { mutableStateOf("") }
+    var showDateTimeSheet by remember { mutableStateOf(false) }
+    var showAllCategoriesSheet by remember { mutableStateOf(false) }
     var managingCategories by remember { mutableStateOf(false) }
     var renamingCategory by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -2350,13 +2625,65 @@ private fun AddEditScreen(
     }
 
     val allCategories = Categories.builtIn + customCategories.map { it.name }
+    val quickCategories = remember(allCategories, category) {
+        val base = allCategories.filter { it != Categories.UNCATEGORISED }.take(6)
+        if (category in base) base else (base.take(5) + category).distinct()
+    }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    fun submitExpense() {
+        val paise = Money.parseRupeesToPaise(amountText)
+        if (paise == null) {
+            error = "Enter a valid amount greater than ₹0."
+            return
+        }
+        val normalisedMerchant = Categories.normaliseMerchant(merchant)
+        scope.launch {
+            if (existing == null) {
+                repository.addTransaction(
+                    TransactionEntity(
+                        amountPaise = paise,
+                        merchant = normalisedMerchant,
+                        category = category,
+                        direction = direction.name,
+                        timestampMillis = timestampMillis,
+                        note = note.trim(),
+                        source = "MANUAL",
+                        receiptUri = receiptUri
+                    )
+                )
+            } else {
+                repository.updateTransaction(
+                    existing.copy(
+                        amountPaise = paise,
+                        merchant = normalisedMerchant,
+                        category = category,
+                        direction = direction.name,
+                        timestampMillis = timestampMillis,
+                        note = note.trim(),
+                        receiptUri = receiptUri,
+                        manuallyEdited = existing.manuallyEdited ||
+                            paise != existing.amountPaise
+                    )
+                )
+            }
+            repository.rememberMerchantCategory(
+                normalisedMerchant,
+                category,
+                applyToExisting = applyCategoryToPast
+            )
+            onSaved?.invoke()
+            onDone()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         if (existing != null && existing.sourceBody.isNotBlank()) {
             val context = LocalContext.current
             Card(
@@ -2490,81 +2817,41 @@ private fun AddEditScreen(
                     )
                 }
                 val dateStr = dayLabel(timestampMillis)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        CategoryChip(
-                            label = "Today",
-                            color = null,
-                            selected = dateStr == "Today"
-                        ) {
-                            val nowCal = Calendar.getInstance()
-                            val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                            nowCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                            nowCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                            timestampMillis = nowCal.timeInMillis
-                        }
-                    }
-                    item {
-                        CategoryChip(
-                            label = "Yesterday",
-                            color = null,
-                            selected = dateStr == "Yesterday"
-                        ) {
-                            val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-                            val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                            yCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                            yCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                            timestampMillis = yCal.timeInMillis
-                        }
-                    }
-                    item {
-                        CategoryChip(
-                            label = "Pick date",
-                            color = null,
-                            selected = dateStr != "Today" && dateStr != "Yesterday"
-                        ) {
-                            val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                            android.app.DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    val picked = Calendar.getInstance().apply {
-                                        timeInMillis = timestampMillis
-                                        set(Calendar.YEAR, y)
-                                        set(Calendar.MONTH, m)
-                                        set(Calendar.DAY_OF_MONTH, d)
-                                    }
-                                    timestampMillis = picked.timeInMillis
-                                },
-                                c.get(Calendar.YEAR),
-                                c.get(Calendar.MONTH),
-                                c.get(Calendar.DAY_OF_MONTH)
-                            ).show()
-                        }
-                    }
-                    item {
-                        CategoryChip(
-                            label = "Pick time",
-                            color = null,
-                            selected = false
-                        ) {
-                            val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                            android.app.TimePickerDialog(
-                                context,
-                                { _, hourOfDay, minute ->
-                                    val picked = Calendar.getInstance().apply {
-                                        timeInMillis = timestampMillis
-                                        set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                        set(Calendar.MINUTE, minute)
-                                    }
-                                    timestampMillis = picked.timeInMillis
-                                },
-                                c.get(Calendar.HOUR_OF_DAY),
-                                c.get(Calendar.MINUTE),
-                                false
-                            ).show()
-                        }
-                    }
+                val dateKey = when (dateStr) {
+                    "Today" -> "today"
+                    "Yesterday" -> "yesterday"
+                    else -> "custom"
                 }
+                ExpressiveSegmentedRow(
+                    options = listOf("today", "yesterday", "custom"),
+                    selected = dateKey,
+                    label = {
+                        when (it) {
+                            "today" -> "Today"
+                            "yesterday" -> "Yesterday"
+                            else -> "Custom"
+                        }
+                    },
+                    onSelect = { chosen ->
+                        when (chosen) {
+                            "today" -> {
+                                val nowCal = Calendar.getInstance()
+                                val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                                nowCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                                nowCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                                timestampMillis = nowCal.timeInMillis
+                            }
+                            "yesterday" -> {
+                                val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+                                val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                                yCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                                yCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                                timestampMillis = yCal.timeInMillis
+                            }
+                            else -> showDateTimeSheet = true
+                        }
+                    }
+                )
             }
         }
 
@@ -2583,7 +2870,14 @@ private fun AddEditScreen(
                 ExpressiveSegmentedRow(
                     options = Direction.entries,
                     selected = direction,
-                    label = { it.label },
+                    label = {
+                        when (it) {
+                            Direction.DEBIT -> "Spent"
+                            Direction.CREDIT -> "Income"
+                            Direction.REFUND -> "Refund"
+                            Direction.SELF_TRANSFER -> "Transfer"
+                        }
+                    },
                     onSelect = { direction = it }
                 )
             }
@@ -2606,17 +2900,18 @@ private fun AddEditScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SectionLabel("Category")
-                    if (customCategories.isNotEmpty()) {
-                        TextButton(onClick = { managingCategories = !managingCategories }) {
-                            Text(if (managingCategories) "Done" else "Manage custom")
-                        }
+                    TextButton(
+                        onClick = { showAllCategoriesSheet = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text("All & custom", fontWeight = FontWeight.Bold)
                     }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    allCategories.forEach { option ->
+                    quickCategories.forEach { option ->
                         CategoryChip(
                             label = option,
                             color = CategoryColors.forCategory(option),
@@ -2626,55 +2921,13 @@ private fun AddEditScreen(
                             categoryTouched = true
                         }
                     }
-                }
-                if (managingCategories && customCategories.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        customCategories.forEach { custom ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(custom.name, fontWeight = FontWeight.SemiBold)
-                                Row {
-                                    TextButton(onClick = {
-                                        renamingCategory = custom.name
-                                        renameText = custom.name
-                                    }) { Text("Rename") }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            repository.deleteCustomCategory(custom.name)
-                                            if (category == custom.name) category = Categories.UNCATEGORISED
-                                        }
-                                    }) {
-                                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                            }
-                        }
+                    CategoryChip(
+                        label = "+ More",
+                        color = null,
+                        selected = false
+                    ) {
+                        showAllCategoriesSheet = true
                     }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PixelTonalTextField(
-                        value = newCustomCategory,
-                        onValueChange = { newCustomCategory = it },
-                        placeholder = "New custom category",
-                        modifier = Modifier.weight(1f)
-                    )
-                    ExpressiveTonalPillButton(
-                        onClick = {
-                            val name = newCustomCategory.trim()
-                            if (name.isNotEmpty() && name !in allCategories) {
-                                scope.launch { repository.addCustomCategory(name) }
-                                category = name
-                                categoryTouched = true
-                                newCustomCategory = ""
-                            }
-                        }
-                    ) { Text("Add") }
                 }
                 if (merchant.isNotBlank() && category != Categories.UNCATEGORISED) {
                     Row(
@@ -2771,70 +3024,6 @@ private fun AddEditScreen(
             }
         }
 
-        error?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-        }
-
-        ExpressivePillButton(
-            onClick = {
-                val paise = Money.parseRupeesToPaise(amountText)
-                if (paise == null) {
-                    error = "Enter a valid amount greater than ₹0."
-                    return@ExpressivePillButton
-                }
-                val normalisedMerchant = Categories.normaliseMerchant(merchant)
-                scope.launch {
-                    if (existing == null) {
-                        repository.addTransaction(
-                            TransactionEntity(
-                                amountPaise = paise,
-                                merchant = normalisedMerchant,
-                                category = category,
-                                direction = direction.name,
-                                timestampMillis = timestampMillis,
-                                note = note.trim(),
-                                source = "MANUAL",
-                                receiptUri = receiptUri
-                            )
-                        )
-                    } else {
-                        repository.updateTransaction(
-                            existing.copy(
-                                amountPaise = paise,
-                                merchant = normalisedMerchant,
-                                category = category,
-                                direction = direction.name,
-                                timestampMillis = timestampMillis,
-                                note = note.trim(),
-                                receiptUri = receiptUri,
-                                manuallyEdited = existing.manuallyEdited ||
-                                    paise != existing.amountPaise
-                            )
-                        )
-                    }
-                    repository.rememberMerchantCategory(
-                        normalisedMerchant,
-                        category,
-                        applyToExisting = applyCategoryToPast
-                    )
-                    onSaved?.invoke()
-                    onDone()
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp)
-        ) { Text(if (existing == null) "Save expense" else "Save changes") }
-
-        ExpressiveOutlinedPillButton(
-            onClick = onDone,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) { Text("Cancel") }
-
         if (existing != null && existing.mergedCount > 0) {
             Card(
                 colors = CardDefaults.cardColors(
@@ -2881,7 +3070,181 @@ private fun AddEditScreen(
                 Text("Delete this transaction")
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                ExpressivePillButton(
+                    onClick = ::submitExpense,
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                ) { Text(if (existing == null) "Save expense" else "Save changes") }
+            }
+        }
+    }
+
+    if (showDateTimeSheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showDateTimeSheet = false },
+            title = "Date & time",
+            subtitle = SimpleDateFormat("EEE, d MMM yyyy · h:mm a", Locale.ENGLISH).format(Date(timestampMillis))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExpressiveTonalPillButton(
+                    onClick = {
+                        val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, y, m, d ->
+                                val picked = Calendar.getInstance().apply {
+                                    timeInMillis = timestampMillis
+                                    set(Calendar.YEAR, y)
+                                    set(Calendar.MONTH, m)
+                                    set(Calendar.DAY_OF_MONTH, d)
+                                }
+                                timestampMillis = picked.timeInMillis
+                            },
+                            c.get(Calendar.YEAR),
+                            c.get(Calendar.MONTH),
+                            c.get(Calendar.DAY_OF_MONTH)
+                        ).show()
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) { Text("Pick date") }
+                ExpressiveTonalPillButton(
+                    onClick = {
+                        val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        android.app.TimePickerDialog(
+                            context,
+                            { _, hourOfDay, minute ->
+                                val picked = Calendar.getInstance().apply {
+                                    timeInMillis = timestampMillis
+                                    set(Calendar.HOUR_OF_DAY, hourOfDay)
+                                    set(Calendar.MINUTE, minute)
+                                }
+                                timestampMillis = picked.timeInMillis
+                            },
+                            c.get(Calendar.HOUR_OF_DAY),
+                            c.get(Calendar.MINUTE),
+                            false
+                        ).show()
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) { Text("Pick time") }
+            }
+        }
+    }
+
+    if (showAllCategoriesSheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showAllCategoriesSheet = false },
+            title = "All categories",
+            subtitle = "Choose any category or create a custom one."
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    allCategories.forEach { option ->
+                        CategoryChip(
+                            label = option,
+                            color = CategoryColors.forCategory(option),
+                            selected = category == option
+                        ) {
+                            category = option
+                            categoryTouched = true
+                            showAllCategoriesSheet = false
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PixelTonalTextField(
+                        value = newCustomCategory,
+                        onValueChange = { newCustomCategory = it },
+                        placeholder = "New custom category",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveTonalPillButton(
+                        onClick = {
+                            val name = newCustomCategory.trim()
+                            if (name.isNotEmpty() && name !in allCategories) {
+                                scope.launch { repository.addCustomCategory(name) }
+                                category = name
+                                categoryTouched = true
+                                newCustomCategory = ""
+                            }
+                        }
+                    ) { Text("Add") }
+                }
+                if (customCategories.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel("Custom categories")
+                        TextButton(onClick = { managingCategories = !managingCategories }) {
+                            Text(if (managingCategories) "Done" else "Manage")
+                        }
+                    }
+                    if (managingCategories) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            customCategories.forEach { custom ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(custom.name, fontWeight = FontWeight.SemiBold)
+                                    Row {
+                                        TextButton(onClick = {
+                                            renamingCategory = custom.name
+                                            renameText = custom.name
+                                        }) { Text("Rename") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                repository.deleteCustomCategory(custom.name)
+                                                if (category == custom.name) category = Categories.UNCATEGORISED
+                                            }
+                                        }) {
+                                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (renamingCategory != null) {

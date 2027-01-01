@@ -213,14 +213,13 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val highlights = listOf(
-                                Triple(TraceIconKind.SMS, "SMS & 90-day history", "Auto-parses HDFC, SBI, ICICI, Axis, Slice & UPI SMS; ignores OTPs and promos."),
-                                Triple(TraceIconKind.MAIL, "App & email alerts", "Catches GPay, PhonePe, Paytm, and sub-₹500 email alerts via Notifications or direct IMAP."),
-                                Triple(TraceIconKind.UPLOAD_FILE, "Bank statements & splits", "Imports password-protected PDF, Excel (.xlsx/.xls), and CSV, plus splits bills with friends."),
-                                Triple(TraceIconKind.LOCK, "Month-wise budgets & lock", "Tracks 1st-to-month-end budgets, biometric lock, Recents privacy, and encrypted .tracebackup.")
+                                Triple(TraceIconKind.SMS, "Auto-capture everywhere", "Parses bank & UPI SMS (90 days), GPay/PhonePe notifications, and sub-₹500 email alerts via IMAP."),
+                                Triple(TraceIconKind.UPLOAD_FILE, "Statements, splits & budgets", "Imports password-protected PDF, Excel & CSV; splits bills with friends; tracks 1st-to-month-end budgets."),
+                                Triple(TraceIconKind.LOCK, "Private offline SQLCipher vault", "No account, no cloud, zero ads. Protected by biometric lock, Recents privacy & encrypted .tracebackup.")
                             )
                             highlights.forEachIndexed { idx, (ic, title, desc) ->
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     shape = segmentedShape(idx, highlights.size),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
