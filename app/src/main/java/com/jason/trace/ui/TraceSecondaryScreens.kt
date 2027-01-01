@@ -2403,7 +2403,7 @@ internal fun EmailInboxesSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    "Why connect email? Banks stopped SMS for payments under ₹500 (like ₹210 UPI) and app notifications can be missed or off. Trace reads bank alert emails straight from your inbox to your phone — never uploaded anywhere.",
+                    "Why connect email? Banks in India stopped sending SMS alerts for payments under ₹500, and app notifications can be off or missed. Trace reads bank alert emails straight from your inbox to your phone — never uploaded anywhere.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(16.dp)
