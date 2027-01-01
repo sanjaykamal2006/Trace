@@ -1179,44 +1179,32 @@ class TraceRepository(
 
     suspend fun exportBackupData(): BackupData {
         val allShares = dao.getAllSplitShares()
-        return BackupData(
-        transactions = dao.getAllTransactions().map { tx ->
-            BackupTransaction(
-                id = tx.id, amountPaise = tx.amountPaise, merchant = tx.merchant,
-                category = tx.category, direction = tx.direction,
-                timestampMillis = tx.timestampMillis, note = tx.note,
-                source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
-                mode = tx.mode, mergedIntoId = tx.mergedIntoId,
-                mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited,
-                receiptUri = tx.receiptUri
-            )
-        },
-        customCategories = dao.getAllCustomCategories().map { it.name },
-        settings = dao.getAllSettings().associate { it.key to it.value },
-        unparsedSms = dao.getAllUnparsed().map { sms ->
-            BackupUnparsedSms(sms.id, sms.sender, sms.body, sms.timestampMillis, sms.status)
-        },
-        splits = dao.getAllSplits().map { split ->
-            BackupSplit(
-                id = split.id, title = split.title,
-                totalPaise = split.totalPaise,
-                yourSharePaise = split.yourSharePaise,
-                createdAtMillis = split.createdAtMillis,
-                shares = allShares.filter { it.splitId == split.id }.map { share ->
-                    BackupSplitShare(
-                        share.id, share.splitId, share.personName,
-                        share.amountPaise, share.settled
+        val allTxs = dao.getAllTransactions()
+        val rawSettings = dao.getAllSettings().associate { it.key to it.value }
+        val attachments = linkedMapOf<String, String>()
+        fun captureFile(uriStr: String) {
+            if (uriStr.isBlank() || uriStr in attachments) return
+            val path = android.net.Uri.parse(uriStr).takeIf { it.scheme == "file" }?.path ?: return
+            val file = java.io.File(path)
+            val baseDir = appContext?.filesDir ?: return
+            if (file.exists() && file.length() in 1L..(2L * 1024 * 1024) &&
+                file.canonicalPath.startsWith(baseDir.canonicalPath)
+            ) {
+                runCatching {
+                    val b64 = android.util.Base64.encodeToString(
+                        file.readBytes(),
+                        android.util.Base64.NO_WRAP
                     )
+                    attachments[uriStr] = b64
                 }
-            )
+            }
         }
-        )
-    }
+        allTxs.forEach { captureFile(it.receiptUri) }
+        rawSettings[TraceDatabase.KEY_PROFILE_PHOTO]?.let { captureFile(it) }
 
-    suspend fun restoreBackupData(data: BackupData) {
-        dao.replaceAllData(
-            transactions = data.transactions.map { tx ->
-                TransactionEntity(
+        return BackupData(
+            transactions = allTxs.map { tx ->
+                BackupTransaction(
                     id = tx.id, amountPaise = tx.amountPaise, merchant = tx.merchant,
                     category = tx.category, direction = tx.direction,
                     timestampMillis = tx.timestampMillis, note = tx.note,
@@ -1226,8 +1214,62 @@ class TraceRepository(
                     receiptUri = tx.receiptUri
                 )
             },
+            customCategories = dao.getAllCustomCategories().map { it.name },
+            settings = rawSettings,
+            unparsedSms = dao.getAllUnparsed().map { sms ->
+                BackupUnparsedSms(sms.id, sms.sender, sms.body, sms.timestampMillis, sms.status)
+            },
+            splits = dao.getAllSplits().map { split ->
+                BackupSplit(
+                    id = split.id, title = split.title,
+                    totalPaise = split.totalPaise,
+                    yourSharePaise = split.yourSharePaise,
+                    createdAtMillis = split.createdAtMillis,
+                    shares = allShares.filter { it.splitId == split.id }.map { share ->
+                        BackupSplitShare(
+                            share.id, share.splitId, share.personName,
+                            share.amountPaise, share.settled
+                        )
+                    }
+                )
+            },
+            attachments = attachments
+        )
+    }
+
+    suspend fun restoreBackupData(data: BackupData) {
+        val remappedUris = mutableMapOf<String, String>()
+        val baseDir = appContext?.filesDir
+        if (baseDir != null && data.attachments.isNotEmpty()) {
+            data.attachments.entries.forEachIndexed { idx, (oldUri, b64) ->
+                runCatching {
+                    val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    val sub = if (oldUri.contains("profile")) "profile" else "receipts"
+                    val dir = java.io.File(baseDir, sub).apply { mkdirs() }
+                    val file = java.io.File(dir, "restored_${System.currentTimeMillis()}_$idx.jpg")
+                    file.writeBytes(bytes)
+                    remappedUris[oldUri] = android.net.Uri.fromFile(file).toString()
+                }
+            }
+        }
+        val restoredSettings = data.settings.map { (k, v) ->
+            val resolved = if (k == TraceDatabase.KEY_PROFILE_PHOTO) remappedUris[v] ?: v else v
+            SettingEntity(k, resolved)
+        }
+        dao.replaceAllData(
+            transactions = data.transactions.map { tx ->
+                TransactionEntity(
+                    id = tx.id, amountPaise = tx.amountPaise, merchant = tx.merchant,
+                    category = tx.category, direction = tx.direction,
+                    timestampMillis = tx.timestampMillis, note = tx.note,
+                    source = tx.source, utr = tx.utr, accountLast4 = tx.accountLast4,
+                    mode = tx.mode, mergedIntoId = tx.mergedIntoId,
+                    mergedCount = tx.mergedCount, manuallyEdited = tx.manuallyEdited,
+                    receiptUri = remappedUris[tx.receiptUri] ?: tx.receiptUri
+                )
+            },
             categories = data.customCategories.map { CustomCategoryEntity(it) },
-            settings = data.settings.map { (k, v) -> SettingEntity(k, v) },
+            settings = restoredSettings,
             unparsed = data.unparsedSms.map { sms ->
                 UnparsedSmsEntity(sms.id, sms.sender, sms.body, sms.timestampMillis, sms.status)
             },

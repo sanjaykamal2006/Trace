@@ -78,7 +78,9 @@ data class BackupData(
     val settings: Map<String, String>,
     val unparsedSms: List<BackupUnparsedSms>,
     /** Slice 7; empty for backups made before bill splitting existed. */
-    val splits: List<BackupSplit> = emptyList()
+    val splits: List<BackupSplit> = emptyList(),
+    /** Optional base64-encoded media files (receipts/avatar) for cross-device restore. */
+    val attachments: Map<String, String> = emptyMap()
 )
 
 class BackupException(message: String) : Exception(message)
@@ -252,7 +254,16 @@ object BackupCodec {
             }
             sb.append("]}")
         }
-        sb.append("]}")
+        sb.append(']')
+        if (data.attachments.isNotEmpty()) {
+            sb.append(",\"attachments\":{")
+            data.attachments.entries.forEachIndexed { i, (k, v) ->
+                if (i > 0) sb.append(',')
+                sb.appendQuoted(k).append(':').appendQuoted(v)
+            }
+            sb.append('}')
+        }
+        sb.append('}')
         return sb.toString()
     }
 
@@ -335,7 +346,12 @@ object BackupCodec {
                 }
             )
         } ?: emptyList()
-        return BackupData(transactions, categories, settings, unparsed, splits)
+        val attachmentsObj = root["attachments"] as? Map<*, *>
+        val attachments = attachmentsObj?.entries?.associate { (k, v) ->
+            (k as? String ?: throw BackupException("Backup contents are corrupt")) to
+                (v as? String ?: throw BackupException("Backup contents are corrupt"))
+        } ?: emptyMap()
+        return BackupData(transactions, categories, settings, unparsed, splits, attachments)
     }
 
     private fun StringBuilder.comma(): StringBuilder = append(',')

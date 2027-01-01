@@ -141,6 +141,13 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                         }
                     }
                 }
+                if (byCategory.size > 5) {
+                    Text(
+                        "+${byCategory.size - 5} more below",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

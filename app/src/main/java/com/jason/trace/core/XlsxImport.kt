@@ -157,16 +157,19 @@ object XlsxImport {
      *  amount in another column is harmless. */
     private fun maybeExcelDate(raw: String): String {
         val number = raw.toDoubleOrNull() ?: return unescape(raw)
-        // Fractional serials are date+time; keep the date part.
         if (number < 30000 || number > 60000) {
             return raw
         }
+        val wholeDays = number.toInt()
+        val fracMillis = ((number - wholeDays) * 86_400_000.0).toInt().coerceAtLeast(0)
         val cal = Calendar.getInstance().apply {
             set(1899, Calendar.DECEMBER, 30, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
-            add(Calendar.DAY_OF_YEAR, number.toInt())
+            add(Calendar.DAY_OF_YEAR, wholeDays)
+            if (fracMillis > 0) add(Calendar.MILLISECOND, fracMillis)
         }
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        val fmt = if (fracMillis > 0) "yyyy-MM-dd HH:mm:ss" else "yyyy-MM-dd"
+        return SimpleDateFormat(fmt, Locale.US).format(cal.time)
     }
 
     private fun unescape(text: String): String {

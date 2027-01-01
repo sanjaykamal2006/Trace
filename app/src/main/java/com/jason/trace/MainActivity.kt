@@ -2,6 +2,7 @@ package com.jason.trace
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -25,12 +26,20 @@ class MainActivity : ComponentActivity() {
             val themeMode by repository
                 .observeSetting(TraceDatabase.KEY_THEME_MODE)
                 .collectAsState(initial = null)
+            val appLock by repository
+                .observeSetting(TraceDatabase.KEY_APP_LOCK)
+                .collectAsState(initial = null)
             val dark = when (themeMode) {
                 "dark" -> true
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
             SideEffect {
+                if (appLock == "true") {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 enableEdgeToEdge(
                     statusBarStyle = if (dark) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)

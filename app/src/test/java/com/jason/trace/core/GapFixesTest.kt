@@ -274,4 +274,27 @@ class GapFixesTest {
         val decoded = ImapConfigCodec.decode(ImapConfigCodec.encode(accts))
         assertEquals(accts, decoded)
     }
+
+    @Test
+    fun `BackupCodec round-trips embedded image attachments cleanly`() {
+        val data = BackupData(
+            transactions = emptyList(),
+            customCategories = emptyList(),
+            settings = emptyMap(),
+            unparsedSms = emptyList(),
+            attachments = mapOf("file:///data/user/0/app/files/receipts/r1.jpg" to "AAECAw==")
+        )
+        val restored = BackupCodec.fromJson(BackupCodec.toJson(data))
+        assertEquals(data.attachments, restored.attachments)
+    }
+
+    @Test
+    fun `XlsImport handles UTF-16LE encoded HTML xls exports`() {
+        val html = "<html><body><table><tr><th>Date</th><th>Description</th><th>Debit</th></tr><tr><td>01/01/2027</td><td>SWIGGY</td><td>199.00</td></tr></table></body></html>"
+        val utf16 = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + html.toByteArray(Charsets.UTF_16LE)
+        val res = XlsImport.parse(utf16)
+        assertEquals(1, res.rows.size)
+        assertEquals(19900L, res.rows[0].amountPaise)
+        assertEquals("Swiggy", res.rows[0].merchant)
+    }
 }

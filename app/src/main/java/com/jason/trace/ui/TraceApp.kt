@@ -2204,63 +2204,92 @@ private fun AddEditScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Date",
+                        "Date & time",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        SimpleDateFormat("EEE, d MMM yyyy", Locale.ENGLISH).format(Date(timestampMillis)),
+                        SimpleDateFormat("EEE, d MMM yyyy · h:mm a", Locale.ENGLISH).format(Date(timestampMillis)),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
                 val dateStr = dayLabel(timestampMillis)
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    CategoryChip(
-                        label = "Today",
-                        color = null,
-                        selected = dateStr == "Today"
-                    ) {
-                        val nowCal = Calendar.getInstance()
-                        val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                        nowCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                        nowCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                        timestampMillis = nowCal.timeInMillis
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    item {
+                        CategoryChip(
+                            label = "Today",
+                            color = null,
+                            selected = dateStr == "Today"
+                        ) {
+                            val nowCal = Calendar.getInstance()
+                            val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                            nowCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                            nowCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                            timestampMillis = nowCal.timeInMillis
+                        }
                     }
-                    CategoryChip(
-                        label = "Yesterday",
-                        color = null,
-                        selected = dateStr == "Yesterday"
-                    ) {
-                        val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-                        val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                        yCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
-                        yCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
-                        timestampMillis = yCal.timeInMillis
+                    item {
+                        CategoryChip(
+                            label = "Yesterday",
+                            color = null,
+                            selected = dateStr == "Yesterday"
+                        ) {
+                            val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+                            val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                            yCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                            yCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                            timestampMillis = yCal.timeInMillis
+                        }
                     }
-                    CategoryChip(
-                        label = "Pick date",
-                        color = null,
-                        selected = dateStr != "Today" && dateStr != "Yesterday"
-                    ) {
-                        val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
-                        android.app.DatePickerDialog(
-                            context,
-                            { _, y, m, d ->
-                                val picked = Calendar.getInstance().apply {
-                                    timeInMillis = timestampMillis
-                                    set(Calendar.YEAR, y)
-                                    set(Calendar.MONTH, m)
-                                    set(Calendar.DAY_OF_MONTH, d)
-                                }
-                                timestampMillis = picked.timeInMillis
-                            },
-                            c.get(Calendar.YEAR),
-                            c.get(Calendar.MONTH),
-                            c.get(Calendar.DAY_OF_MONTH)
-                        ).show()
+                    item {
+                        CategoryChip(
+                            label = "Pick date",
+                            color = null,
+                            selected = dateStr != "Today" && dateStr != "Yesterday"
+                        ) {
+                            val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                            android.app.DatePickerDialog(
+                                context,
+                                { _, y, m, d ->
+                                    val picked = Calendar.getInstance().apply {
+                                        timeInMillis = timestampMillis
+                                        set(Calendar.YEAR, y)
+                                        set(Calendar.MONTH, m)
+                                        set(Calendar.DAY_OF_MONTH, d)
+                                    }
+                                    timestampMillis = picked.timeInMillis
+                                },
+                                c.get(Calendar.YEAR),
+                                c.get(Calendar.MONTH),
+                                c.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        }
+                    }
+                    item {
+                        CategoryChip(
+                            label = "Pick time",
+                            color = null,
+                            selected = false
+                        ) {
+                            val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                            android.app.TimePickerDialog(
+                                context,
+                                { _, hourOfDay, minute ->
+                                    val picked = Calendar.getInstance().apply {
+                                        timeInMillis = timestampMillis
+                                        set(Calendar.HOUR_OF_DAY, hourOfDay)
+                                        set(Calendar.MINUTE, minute)
+                                    }
+                                    timestampMillis = picked.timeInMillis
+                                },
+                                c.get(Calendar.HOUR_OF_DAY),
+                                c.get(Calendar.MINUTE),
+                                false
+                            ).show()
+                        }
                     }
                 }
             }

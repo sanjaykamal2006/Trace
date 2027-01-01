@@ -23,16 +23,15 @@ object XlsImport {
         bytes.size >= 512 && bytes.copyOfRange(0, 8).contentEquals(oleMagic)
 
     fun isHtmlTable(bytes: ByteArray): Boolean {
-        val head = bytes.copyOfRange(0, minOf(bytes.size, 4096))
-            .toString(Charsets.UTF_8).lowercase()
+        val head = CsvImport.decodeText(bytes.copyOfRange(0, minOf(bytes.size, 4096))).lowercase()
         return head.contains("<html") || head.contains("<table") ||
             (head.contains("<tr") && head.contains("<td"))
     }
 
     fun parse(bytes: ByteArray): CsvImport.Result = when {
-        isHtmlTable(bytes) -> parseHtmlTable(bytes.toString(Charsets.UTF_8))
+        isHtmlTable(bytes) -> parseHtmlTable(CsvImport.decodeText(bytes))
         isBinaryXls(bytes) -> parseBiff8(bytes)
-        else -> CsvImport.parse(bytes.toString(Charsets.UTF_8))
+        else -> CsvImport.parse(CsvImport.decodeText(bytes))
     }
 
     fun parseHtmlTable(html: String): CsvImport.Result {
@@ -331,11 +330,15 @@ object XlsImport {
     private fun maybeExcelDate(raw: String): String {
         val number = raw.toDoubleOrNull() ?: return raw
         if (number < 30000 || number > 60000) return raw
+        val wholeDays = number.toInt()
+        val fracMillis = ((number - wholeDays) * 86_400_000.0).toInt().coerceAtLeast(0)
         val cal = Calendar.getInstance().apply {
             set(1899, Calendar.DECEMBER, 30, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
-            add(Calendar.DAY_OF_YEAR, number.toInt())
+            add(Calendar.DAY_OF_YEAR, wholeDays)
+            if (fracMillis > 0) add(Calendar.MILLISECOND, fracMillis)
         }
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        val fmt = if (fracMillis > 0) "yyyy-MM-dd HH:mm:ss" else "yyyy-MM-dd"
+        return SimpleDateFormat(fmt, Locale.US).format(cal.time)
     }
 }
