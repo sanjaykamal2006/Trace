@@ -208,8 +208,7 @@ fun OnboardingScreen(
                         Text(
                             "No account, no cloud, and zero ads. Trace stays on your phone and handles everything from daily UPI pings to bank PDFs.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 20.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val highlights = listOf(
@@ -414,8 +413,7 @@ fun OnboardingScreen(
                         Text(
                             "Every month runs from the 1st to month-end (e.g. Jan 1–31, Dec 1–31, Nov 1–30). When you import 90 days of SMS, you can switch between all imported months cleanly on Home.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 20.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,

@@ -468,8 +468,8 @@ fun PixelPrefRow(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(42.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(
                     if (danger) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -478,7 +478,7 @@ fun PixelPrefRow(
         ) {
             TraceVectorIcon(
                 kind = icon,
-                size = 20.dp,
+                size = 22.dp,
                 tint = if (danger) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -486,15 +486,15 @@ fun PixelPrefRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = if (danger) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurface
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

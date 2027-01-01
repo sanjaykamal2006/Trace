@@ -142,66 +142,71 @@ object CategoryColors {
 
 private val TraceTypography = Typography(
     displayLarge = TextStyle(
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
+        fontSize = 44.sp,
+        lineHeight = 48.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-1.3).sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
-        fontSize = 30.sp,
-        lineHeight = 35.sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontSize = 28.sp,
-        lineHeight = 33.sp,
+        fontSize = 31.sp,
+        lineHeight = 37.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.6).sp
     ),
     headlineMedium = TextStyle(
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
-        fontSize = 19.sp,
-        lineHeight = 24.sp,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
         fontWeight = FontWeight.ExtraBold,
         fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.Bold,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.Bold
     ),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum"),
+    bodyLarge = TextStyle(fontSize = 16.5.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontFeatureSettings = "tnum"),
+    bodySmall = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
     labelLarge = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Bold
+    ),
+    labelSmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold
     )
 )
 
