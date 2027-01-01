@@ -645,7 +645,8 @@ internal fun ExportCsvButton(
     if (modifier == Modifier) {
         ExpressiveQuickActionTile(
             label = "Export",
-            onClick = launchExport
+            onClick = launchExport,
+            modifier = Modifier.fillMaxWidth()
         ) {
             TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 20.dp)
         }
