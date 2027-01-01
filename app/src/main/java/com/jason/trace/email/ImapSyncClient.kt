@@ -1,6 +1,7 @@
 package com.jason.trace.email
 
 import com.jason.trace.core.EmailAlertParser
+import com.jason.trace.core.EmailPresets
 import com.jason.trace.core.ImapAccount
 import com.jason.trace.core.SmsOutcome
 import java.io.BufferedInputStream
@@ -200,18 +201,18 @@ object ImapSyncClient {
 
     private fun login(writer: OutputStreamWriter, reader: BufferedInputStream, account: ImapAccount) {
         val q = { s: String -> "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+        val normalizedPass = EmailPresets.normalizeAppPassword(account.provider, account.appPassword)
         val (status, lines) = command(
             writer,
             reader,
             "A001",
-            "LOGIN ${q(account.email)} ${q(account.appPassword)}"
+            "LOGIN ${q(account.email.trim())} ${q(normalizedPass)}"
         )
         if (!status.startsWith("OK", ignoreCase = true)) {
             val reason = lines.lastOrNull().orEmpty().substringAfter("A001 ", "").trim()
-            throw IllegalStateException(
-                if (reason.isNotBlank()) "Login failed: $reason"
-                else "Login failed — check email & App Password"
-            )
+            val raw = if (reason.isNotBlank()) "Login failed: $reason"
+            else "Login failed — check email & App Password"
+            throw IllegalStateException(EmailPresets.friendlyError(account.provider, raw))
         }
     }
 

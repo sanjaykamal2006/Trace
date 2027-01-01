@@ -386,9 +386,9 @@ fun OnboardingScreen(
                                     icon = TraceIconKind.MAIL,
                                     title = "Direct email sync (IMAP)",
                                     subtitle = if (imapAccounts.isEmpty()) {
-                                        "Optional — catches sub-₹500 email alerts directly from Gmail/Outlook/Yahoo"
+                                        "Recommended for ₹210 / under-₹500 payments: banks stopped SMS alerts below ₹500 and notifications can be missed."
                                     } else {
-                                        "${imapAccounts.size} inbox(es) connected · syncs automatically"
+                                        "${imapAccounts.size} inbox(es) connected · catches sub-₹500 email alerts"
                                     },
                                     trailing = {
                                         ExpressiveTonalPillButton(

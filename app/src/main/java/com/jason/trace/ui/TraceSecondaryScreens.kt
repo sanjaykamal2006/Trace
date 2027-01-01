@@ -64,10 +64,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -1105,7 +1107,7 @@ internal fun AboutScreen(
                         PixelPrefRow(
                             icon = TraceIconKind.MAIL,
                             title = "Email bank sync (IMAP)",
-                            subtitle = if (imapAccounts.isEmpty()) "0 inboxes · Sync <₹500 email alerts"
+                            subtitle = if (imapAccounts.isEmpty()) "0 inboxes · Catches under-₹500 alerts when SMS/notifs miss"
                             else "${imapAccounts.size} inbox(es) configured",
                             trailing = {
                                 TraceVectorIcon(
@@ -2366,21 +2368,43 @@ internal fun EmailInboxesSheet(
     onRemoveAccount: (String) -> Unit,
     onSyncNow: () -> Unit
 ) {
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
     var selectedPreset by remember { mutableStateOf(EmailPresets.all.first()) }
+    var presetLockedByUser by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(accounts.isEmpty()) }
     var customHost by remember { mutableStateOf("") }
     var customPort by remember { mutableStateOf("993") }
+
+    val cleanPassword = EmailPresets.normalizeAppPassword(selectedPreset.name, password)
+    val expectedLen = selectedPreset.appPasswordLength
 
     PixelBottomSheet(
         onDismissRequest = onDismiss,
         title = "Email bank sync (IMAP)",
-        subtitle = "Connects directly from your phone to your mail server to fetch sub-₹500 bank & UPI alerts. Credentials stay encrypted in SQLCipher."
+        subtitle = "Never miss under-₹500 payments when SMS stops or notifications are off."
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "Why connect email? Banks stopped SMS for payments under ₹500 (like ₹210 UPI) and app notifications can be missed or off. Trace reads bank alert emails straight from your inbox to your phone — never uploaded anywhere.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+
             if (accounts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     accounts.forEachIndexed { idx, acct ->
@@ -2430,7 +2454,10 @@ internal fun EmailInboxesSheet(
                 items(EmailPresets.all) { preset ->
                     FilterChip(
                         selected = selectedPreset.name == preset.name,
-                        onClick = { selectedPreset = preset },
+                        onClick = {
+                            selectedPreset = preset
+                            presetLockedByUser = preset.name == "Custom"
+                        },
                         shape = RoundedCornerShape(50),
                         border = null,
                         colors = FilterChipDefaults.filterChipColors(
@@ -2449,27 +2476,139 @@ internal fun EmailInboxesSheet(
                     )
                 }
             }
-            Text(
-                selectedPreset.hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             PixelTonalTextField(
                 value = email,
-                onValueChange = { email = it },
-                placeholder = "Email address",
+                onValueChange = { next ->
+                    email = next
+                    if (!presetLockedByUser) {
+                        EmailPresets.presetForEmail(next)?.let { detected ->
+                            selectedPreset = detected
+                        }
+                    }
+                },
+                placeholder = "Email address (auto-detects Gmail/Outlook/Yahoo)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth()
             )
-            PixelTonalTextField(
-                value = password,
-                onValueChange = { password = it },
-                placeholder = "App password (not normal login password)",
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showGuide = !showGuide },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "How to get your ${selectedPreset.name} App Password",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (showGuide) "Hide" else "Show steps",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (showGuide) {
+                        selectedPreset.steps.forEachIndexed { idx, step ->
+                            Text(
+                                "${idx + 1}. $step",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        selectedPreset.setupUrl?.let { url ->
+                            ExpressiveTonalPillButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text(selectedPreset.setupButtonLabel ?: "Open App Passwords page")
+                                Spacer(Modifier.width(8.dp))
+                                TraceVectorIcon(kind = TraceIconKind.OPEN_IN_NEW, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PixelTonalTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = if (expectedLen == 16) {
+                        "16-letter App Password"
+                    } else {
+                        "App Password (not normal password)"
+                    },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.weight(1f)
+                )
+                ExpressiveTonalPillButton(
+                    onClick = {
+                        val clip = clipboard.getText()?.text.orEmpty()
+                        if (clip.isNotBlank()) {
+                            password = EmailPresets.normalizeAppPassword(selectedPreset.name, clip)
+                            showPassword = true
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+                ) { Text("Paste") }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val countText = when {
+                    expectedLen == 16 && cleanPassword.isEmpty() ->
+                        "Spaces/dashes are stripped automatically when pasted"
+                    expectedLen == 16 && cleanPassword.length == 16 ->
+                        "16 / 16 characters ready"
+                    expectedLen == 16 ->
+                        "${cleanPassword.length} / 16 characters entered"
+                    else -> selectedPreset.hint
+                }
+                Text(
+                    countText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (expectedLen == 16 && cleanPassword.length == 16) FontWeight.Bold else FontWeight.Normal,
+                    color = if (expectedLen == 16 && cleanPassword.length == 16) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = { showPassword = !showPassword },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(if (showPassword) "Hide" else "Show", fontWeight = FontWeight.Bold)
+                }
+            }
+
             if (selectedPreset.name == "Custom") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PixelTonalTextField(
@@ -2533,11 +2672,11 @@ internal fun EmailInboxesSheet(
                                 host = resolvedHost,
                                 port = resolvedPort,
                                 email = email.trim(),
-                                appPassword = password.trim()
+                                appPassword = cleanPassword
                             )
                         )
                     },
-                    enabled = !busy && email.contains("@") && password.isNotBlank() && resolvedHost.isNotBlank(),
+                    enabled = !busy && email.contains("@") && cleanPassword.isNotBlank() && resolvedHost.isNotBlank(),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Test & add") }
             }

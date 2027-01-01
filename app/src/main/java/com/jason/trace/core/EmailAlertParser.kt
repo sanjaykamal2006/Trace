@@ -21,17 +21,119 @@ data class EmailPreset(
     val name: String,
     val host: String,
     val port: Int,
-    val hint: String
+    val hint: String,
+    val appPasswordLength: Int? = null,
+    val setupUrl: String? = null,
+    val setupButtonLabel: String? = null,
+    val steps: List<String> = emptyList()
 )
 
 object EmailPresets {
     val all = listOf(
-        EmailPreset("Gmail", "imap.gmail.com", 993, "Use a 16-char Google App Password (2FA required)"),
-        EmailPreset("Outlook", "outlook.office365.com", 993, "outlook.office365.com · port 993"),
-        EmailPreset("Yahoo", "imap.mail.yahoo.com", 993, "Use a Yahoo App Password"),
-        EmailPreset("iCloud", "imap.mail.me.com", 993, "Use an Apple app-specific password"),
-        EmailPreset("Custom", "", 993, "Enter any IMAP SSL/TLS server")
+        EmailPreset(
+            name = "Gmail",
+            host = "imap.gmail.com",
+            port = 993,
+            hint = "Needs a 16-letter Google App Password (2-Step Verification must be on).",
+            appPasswordLength = 16,
+            setupUrl = "https://myaccount.google.com/apppasswords",
+            setupButtonLabel = "Open Google App Passwords",
+            steps = listOf(
+                "Turn on 2-Step Verification on your Google Account if it isn't on yet.",
+                "Tap 'Open Google App Passwords' below, type 'Trace', and tap Create.",
+                "Copy the 16-letter code Google shows and tap Paste below (spaces are removed automatically)."
+            )
+        ),
+        EmailPreset(
+            name = "Outlook",
+            host = "outlook.office365.com",
+            port = 993,
+            hint = "outlook.office365.com · port 993 · Uses a Microsoft App Password if 2FA is on.",
+            appPasswordLength = null,
+            setupUrl = "https://account.live.com/proofs/AppPassword",
+            setupButtonLabel = "Open Microsoft Security",
+            steps = listOf(
+                "Sign in to Microsoft Account Security and make sure 2-step verification is on.",
+                "Tap 'Open Microsoft Security' to create a new App Password.",
+                "Paste the generated password below (don't use your regular Microsoft login password)."
+            )
+        ),
+        EmailPreset(
+            name = "Yahoo",
+            host = "imap.mail.yahoo.com",
+            port = 993,
+            hint = "Needs a 16-letter Yahoo App Password from Account Security.",
+            appPasswordLength = 16,
+            setupUrl = "https://login.yahoo.com/account/security",
+            setupButtonLabel = "Open Yahoo Account Security",
+            steps = listOf(
+                "Tap 'Open Yahoo Account Security' and turn on 2-step verification.",
+                "Tap 'Generate app password', select 'Other app', and name it Trace.",
+                "Copy the 16-letter password and tap Paste below."
+            )
+        ),
+        EmailPreset(
+            name = "iCloud",
+            host = "imap.mail.me.com",
+            port = 993,
+            hint = "Needs an Apple App-Specific Password from account.apple.com.",
+            appPasswordLength = 16,
+            setupUrl = "https://account.apple.com/account/manage",
+            setupButtonLabel = "Open Apple Account",
+            steps = listOf(
+                "Tap 'Open Apple Account' and open Sign-In & Security → App-Specific Passwords.",
+                "Create a password labeled 'Trace'.",
+                "Copy the code and tap Paste below."
+            )
+        ),
+        EmailPreset(
+            name = "Custom",
+            host = "",
+            port = 993,
+            hint = "Enter any IMAP TLS server (port 993).",
+            steps = listOf(
+                "Check your email provider's IMAP server hostname and SSL/TLS port (usually 993).",
+                "Generate an App Password if your provider enforces two-factor authentication."
+            )
+        )
     )
+
+    fun presetForEmail(email: String): EmailPreset? {
+        val domain = email.trim().lowercase().substringAfter('@', "")
+        if (domain.isBlank()) return null
+        return when {
+            domain == "gmail.com" || domain == "googlemail.com" -> all.first { it.name == "Gmail" }
+            domain in setOf("outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.in") ->
+                all.first { it.name == "Outlook" }
+            domain.startsWith("yahoo.") || domain == "ymail.com" || domain == "rocketmail.com" ->
+                all.first { it.name == "Yahoo" }
+            domain in setOf("icloud.com", "me.com", "mac.com") -> all.first { it.name == "iCloud" }
+            else -> null
+        }
+    }
+
+    fun normalizeAppPassword(provider: String, raw: String): String {
+        val trimmed = raw.trim()
+        return when (provider) {
+            "Gmail", "Yahoo" -> trimmed.replace(Regex("[\\s-]+"), "")
+            else -> trimmed.replace(Regex("\\s+"), "")
+        }
+    }
+
+    fun friendlyError(provider: String, rawError: String): String {
+        val lower = rawError.lowercase()
+        return when {
+            "authentication" in lower || "invalid credentials" in lower || "login failed" in lower || "auth" in lower ->
+                when (provider) {
+                    "Gmail" -> "Google rejected this login. Use a 16-letter App Password from myaccount.google.com/apppasswords (not your normal Gmail password)."
+                    "Yahoo" -> "Yahoo rejected this login. Generate a Yahoo App Password under Account Security."
+                    else -> "Login failed — use an App Password (not your normal login password) and confirm IMAP is enabled."
+                }
+            "timed out" in lower || "timeout" in lower || "unknownhost" in lower ->
+                "Could not reach $provider server. Check your internet connection and server hostname."
+            else -> rawError
+        }
+    }
 }
 
 object ImapConfigCodec {

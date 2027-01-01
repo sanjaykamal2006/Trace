@@ -336,4 +336,21 @@ class GapFixesTest {
         assertEquals(com.jason.trace.ui.TracePalette.TERRACOTTA, com.jason.trace.ui.TracePalette.fromId("terracotta"))
         assertEquals(com.jason.trace.ui.TracePalette.TEAL, com.jason.trace.ui.TracePalette.fromId("teal"))
     }
+
+    @Test
+    fun `EmailPresets detects domain and strips spaces from 16-letter App Passwords`() {
+        assertEquals("Gmail", EmailPresets.presetForEmail("user@gmail.com")?.name)
+        assertEquals("Gmail", EmailPresets.presetForEmail("user@googlemail.com")?.name)
+        assertEquals("Outlook", EmailPresets.presetForEmail("user@outlook.in")?.name)
+        assertEquals("Yahoo", EmailPresets.presetForEmail("user@yahoo.co.in")?.name)
+        assertEquals("iCloud", EmailPresets.presetForEmail("user@icloud.com")?.name)
+        assertEquals(null, EmailPresets.presetForEmail("user@custombank.org"))
+
+        assertEquals("abcdefghijklmnop", EmailPresets.normalizeAppPassword("Gmail", " abcd efgh ijkl mnop "))
+        assertEquals("abcdefghijklmnop", EmailPresets.normalizeAppPassword("Gmail", "abcd-efgh-ijkl-mnop"))
+        assertEquals("abcd-efgh-ijkl-mnop", EmailPresets.normalizeAppPassword("iCloud", " abcd-efgh-ijkl-mnop "))
+
+        val hint = EmailPresets.friendlyError("Gmail", "Login failed: [AUTHENTICATIONFAILED]")
+        assertTrue(hint.contains("App Password", ignoreCase = true))
+    }
 }
