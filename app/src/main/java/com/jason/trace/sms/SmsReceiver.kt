@@ -35,11 +35,19 @@ class SmsReceiver : BroadcastReceiver() {
                     TraceDatabase.create(context.applicationContext).dao(),
                     context.applicationContext
                 )
-                for (message in messages) {
+                if (!repository.isAutoTrackingEnabled()) return@launch
+                // Concatenate multi-part (>160 char) SMS PDUs by sender so
+                // split alerts keep amount, merchant and UTR together.
+                val grouped = messages.groupBy { it.originatingAddress ?: "" }
+                for ((sender, parts) in grouped) {
+                    val body = parts.joinToString("") { it.messageBody ?: "" }
+                    if (body.isBlank()) continue
+                    val ts = parts.maxOfOrNull { it.timestampMillis }
+                        ?: System.currentTimeMillis()
                     repository.ingestSms(
-                        sender = message.originatingAddress ?: "",
-                        body = message.messageBody ?: "",
-                        timestampMillis = message.timestampMillis
+                        sender = sender,
+                        body = body,
+                        timestampMillis = ts
                     )
                 }
             } catch (_: Exception) {

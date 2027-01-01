@@ -66,6 +66,16 @@ class SmsDedupeWiringTest {
             customCategoriesFlow.value = customCategoriesFlow.value + category
         }
 
+        override suspend fun deleteCustomCategory(name: String) {
+            customCategoriesFlow.value = customCategoriesFlow.value.filterNot { it.name == name }
+        }
+
+        override suspend fun reassignTransactionCategory(oldName: String, newName: String) {
+            transactionsFlow.value = transactionsFlow.value.map {
+                if (it.category == oldName) it.copy(category = newName) else it
+            }
+        }
+
         override fun observeSetting(key: String): Flow<String?> =
             settingsFlow.map { it[key] }
 
@@ -338,5 +348,56 @@ class SmsDedupeWiringTest {
         assertEquals("Swiggy", dao.visible.first().merchant)
         assertEquals("1000000", dao.getSetting("monthly_budget_paise"))
         assertEquals(listOf("Hostel"), dao.getAllCustomCategories().map { it.name })
+    }
+
+    @Test
+    fun `mergeInto preserves NOTIFICATION source on unmerge`() = runBlocking {
+        val (dao, repo) = repository()
+        repo.ingestSms(
+            "AD-HDFCBK",
+            "Rs.250.00 debited from A/c XX1234 to SWIGGY Ref 701122334499",
+            now
+        )
+        repo.ingestNotification(
+            "com.google.android.apps.nbu.paisa.user",
+            "Paid Swiggy",
+            "Paid ₹250.00 to Swiggy UPI Ref 701122334499",
+            now + 1000L
+        )
+        assertEquals(1, dao.visible.size)
+        repo.unmerge(dao.visible.first().id)
+        assertEquals(2, dao.visible.size)
+        assertTrue(dao.visible.any { it.source == "NOTIFICATION" })
+    }
+
+    @Test
+    fun `rememberMerchantCategory leaves existing history intact unless applyToExisting is true`() = runBlocking {
+        val (dao, repo) = repository()
+        repo.addTransaction(
+            TransactionEntity(
+                amountPaise = 100000, merchant = "Amazon", category = "Shopping",
+                direction = "DEBIT", timestampMillis = now
+            )
+        )
+        repo.rememberMerchantCategory("Amazon", "Groceries", applyToExisting = false)
+        assertEquals("Shopping", dao.visible.first().category)
+        repo.rememberMerchantCategory("Amazon", "Groceries", applyToExisting = true)
+        assertEquals("Groceries", dao.visible.first().category)
+    }
+
+    @Test
+    fun `custom categories can be renamed and deleted with transaction reassignment`() = runBlocking {
+        val (dao, repo) = repository()
+        repo.addCustomCategory("Pets")
+        repo.addTransaction(
+            TransactionEntity(
+                amountPaise = 50000, merchant = "Vet Clinic", category = "Pets",
+                direction = "DEBIT", timestampMillis = now
+            )
+        )
+        repo.renameCustomCategory("Pets", "Pet Care")
+        assertEquals("Pet Care", dao.visible.first().category)
+        repo.deleteCustomCategory("Pet Care")
+        assertEquals("Uncategorised", dao.visible.first().category)
     }
 }

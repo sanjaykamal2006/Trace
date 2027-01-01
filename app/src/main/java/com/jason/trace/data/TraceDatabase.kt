@@ -196,6 +196,12 @@ interface TraceDao {
     @Insert
     suspend fun insertCustomCategory(category: CustomCategoryEntity)
 
+    @Query("DELETE FROM custom_categories WHERE name = :name")
+    suspend fun deleteCustomCategory(name: String)
+
+    @Query("UPDATE transactions SET category = :newName WHERE category = :oldName")
+    suspend fun reassignTransactionCategory(oldName: String, newName: String)
+
     @Query("SELECT value FROM settings WHERE key = :key")
     fun observeSetting(key: String): Flow<String?>
 
@@ -334,6 +340,7 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_EMAIL_NOTIFICATIONS = "email_notifications_enabled"
         const val KEY_IMAP_ACCOUNTS = "imap_accounts_config"
         const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+        const val KEY_LAST_AUTO_BACKUP_AT = "last_auto_backup_at"
         const val KEY_LAST_EMAIL_SYNC_AT = "last_email_sync_at"
 
         /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
@@ -432,17 +439,23 @@ class TraceRepository(
     }
 
     /** Remember the user's category for a merchant (slice 9). */
-    suspend fun rememberMerchantCategory(merchant: String, category: String) {
+    suspend fun rememberMerchantCategory(
+        merchant: String,
+        category: String,
+        applyToExisting: Boolean = false
+    ) {
         if (MerchantMemory.isSentinel(merchant)) return
-        putSetting(MerchantMemory.keyFor(merchant!!), category)
+        putSetting(MerchantMemory.keyFor(merchant), category)
+        if (!applyToExisting) return
         // Apply the correction to existing rows from the same
-        // merchant, so fixing one fixes history too.
+        // merchant only when explicitly requested.
         dao.getVisibleTransactionsSince(0)
             .filter {
                 it.merchant.equals(merchant, ignoreCase = true) &&
                     it.category != category
             }
             .forEach { dao.updateTransaction(it.copy(category = category)) }
+        notifyWidget()
     }
 
     suspend fun categoriseWithMemory(merchant: String?): String {
@@ -454,6 +467,7 @@ class TraceRepository(
 
     suspend fun updateTransaction(transaction: TransactionEntity) {
         dao.updateTransaction(transaction)
+        checkBudgetAlert()
         notifyWidget()
     }
 
@@ -469,6 +483,26 @@ class TraceRepository(
 
     suspend fun addCustomCategory(name: String) =
         dao.insertCustomCategory(CustomCategoryEntity(name.trim()))
+
+    suspend fun renameCustomCategory(oldName: String, newName: String) {
+        val cleanNew = newName.trim()
+        if (cleanNew.isEmpty() || cleanNew == oldName) return
+        dao.deleteCustomCategory(oldName)
+        dao.insertCustomCategory(CustomCategoryEntity(cleanNew))
+        dao.reassignTransactionCategory(oldName, cleanNew)
+        dao.getSetting("category_budget:$oldName")?.takeIf { it.isNotBlank() }?.let { bud ->
+            putSetting("category_budget:$cleanNew", bud)
+            putSetting("category_budget:$oldName", "")
+        }
+        notifyWidget()
+    }
+
+    suspend fun deleteCustomCategory(name: String) {
+        dao.deleteCustomCategory(name)
+        dao.reassignTransactionCategory(name, Categories.UNCATEGORISED)
+        putSetting("category_budget:$name", "")
+        notifyWidget()
+    }
 
     suspend fun setMonthlyBudgetPaise(paise: Long) {
         val setting = SettingEntity(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE, paise.toString())
@@ -530,11 +564,28 @@ class TraceRepository(
     suspend fun setBudgetAlertsEnabled(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_BUDGET_ALERTS, enabled.toString())
 
-    suspend fun isEmailNotificationsEnabled(): Boolean =
-        dao.getSetting(TraceDatabase.KEY_EMAIL_NOTIFICATIONS) == "true"
+    suspend fun isEmailNotificationsEnabled(): Boolean {
+        val enabled = dao.getSetting(TraceDatabase.KEY_EMAIL_NOTIFICATIONS) == "true"
+        appContext?.getSharedPreferences(
+            com.jason.trace.notifications.PaymentNotificationListener.PREFS_FAST_FLAGS,
+            Context.MODE_PRIVATE
+        )?.edit()?.putBoolean(
+            com.jason.trace.notifications.PaymentNotificationListener.KEY_EMAIL_NOTIF_CACHED,
+            enabled
+        )?.apply()
+        return enabled
+    }
 
-    suspend fun setEmailNotificationsEnabled(enabled: Boolean) =
+    suspend fun setEmailNotificationsEnabled(enabled: Boolean) {
         putSetting(TraceDatabase.KEY_EMAIL_NOTIFICATIONS, enabled.toString())
+        appContext?.getSharedPreferences(
+            com.jason.trace.notifications.PaymentNotificationListener.PREFS_FAST_FLAGS,
+            Context.MODE_PRIVATE
+        )?.edit()?.putBoolean(
+            com.jason.trace.notifications.PaymentNotificationListener.KEY_EMAIL_NOTIF_CACHED,
+            enabled
+        )?.apply()
+    }
 
     suspend fun isAutoBackupEnabled(): Boolean =
         dao.getSetting(TraceDatabase.KEY_AUTO_BACKUP_ENABLED) == "true"
@@ -597,7 +648,14 @@ class TraceRepository(
                     }
                 }
             }
-            updatedAccounts += acct.copy(lastUid = maxOf(acct.lastUid, res.maxUidSeen))
+            updatedAccounts += acct.copy(
+                lastUid = if (res.uidValidity != 0L && acct.uidValidity != 0L && res.uidValidity != acct.uidValidity) {
+                    res.maxUidSeen
+                } else {
+                    maxOf(acct.lastUid, res.maxUidSeen)
+                },
+                uidValidity = if (res.uidValidity != 0L) res.uidValidity else acct.uidValidity
+            )
         }
         saveImapAccounts(updatedAccounts)
         putSetting(TraceDatabase.KEY_LAST_EMAIL_SYNC_AT, System.currentTimeMillis().toString())
@@ -613,6 +671,15 @@ class TraceRepository(
 
     suspend fun lastBackupAt(): Long? =
         dao.getSetting(TraceDatabase.KEY_LAST_BACKUP_AT)?.toLongOrNull()
+
+    suspend fun markAutoBackupDone() =
+        putSetting(
+            TraceDatabase.KEY_LAST_AUTO_BACKUP_AT,
+            System.currentTimeMillis().toString()
+        )
+
+    suspend fun lastAutoBackupAt(): Long? =
+        dao.getSetting(TraceDatabase.KEY_LAST_AUTO_BACKUP_AT)?.toLongOrNull()
 
     /** Per-category monthly budget, null if none set. */
     suspend fun categoryBudgetPaise(category: String): Long? =
@@ -829,17 +896,33 @@ class TraceRepository(
         timestampMillis: Long
     ): IngestResult {
         val allowEmail = isEmailNotificationsEnabled()
-        val parsed = NotificationParser.parse(packageName, title, text, allowEmail)
-            ?: return IngestResult.Ignored
-        return insertParsedSms(
-            parsed, timestampMillis, source = "NOTIFICATION",
-            sourceSender = packageName, sourceBody = "$title $text".trim()
-        )
+        return when (val outcome = NotificationParser.classify(packageName, title, text, allowEmail)) {
+            SmsOutcome.Ignored -> IngestResult.Ignored
+            SmsOutcome.NeedsReview -> {
+                val combined = "$title $text".trim()
+                val existing = dao.findUnparsedSms(packageName, combined, timestampMillis)
+                if (existing != null) return IngestResult.Merged(existing.id)
+                val id = dao.insertUnparsedSms(
+                    UnparsedSmsEntity(
+                        sender = packageName,
+                        body = combined,
+                        timestampMillis = timestampMillis
+                    )
+                )
+                IngestResult.NeedsReview(id)
+            }
+            is SmsOutcome.Parsed -> insertParsedSms(
+                outcome.parsed, timestampMillis, source = "NOTIFICATION",
+                sourceSender = packageName, sourceBody = "$title $text".trim()
+            )
+        }
     }
 
     /** Slice 11: CSV/XLSX/XLS/PDF statement import rows through the same dedupe path. */
     suspend fun importCsvRows(
-        rows: List<com.jason.trace.core.CsvImport.Row>
+        rows: List<com.jason.trace.core.CsvImport.Row>,
+        sourceLabel: String = "CSV",
+        modeLabel: String = "CSV import"
     ): Pair<Int, Int> {
         var imported = 0
         var merged = 0
@@ -887,10 +970,10 @@ class TraceRepository(
                     merchant = row.merchant,
                     utr = row.utr,
                     accountLast4 = null,
-                    mode = "CSV import"
+                    mode = modeLabel
                 ),
                 row.timestampMillis,
-                source = "CSV",
+                source = sourceLabel,
                 categoryOverride = row.category,
                 note = row.note
             )
@@ -929,13 +1012,15 @@ class TraceRepository(
             if (existing.amountPaise == parsed.amountPaise &&
                 existing.direction == parsed.direction.name
             ) {
-                return mergeInto(existing, candidate)
+                return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
             }
         }
         // 1. Same UTR — strongest match, no time window.
         if (parsed.utr != null) {
             val existing = dao.getTransactionByUtr(parsed.utr)
-            if (existing != null) return mergeInto(existing, candidate)
+            if (existing != null) {
+                return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
+            }
         }
         // 1b. Service-activation confirmations ("successfully
         // activated ... Amount paid: Rs.299") duplicate the bank/UPI
@@ -954,7 +1039,7 @@ class TraceRepository(
                         "successfully activated", ignoreCase = true
                     )
                 ) {
-                    return mergeInto(existing, candidate)
+                    return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
                 }
             }
         }
@@ -972,7 +1057,7 @@ class TraceRepository(
                 direction = Direction.fromName(existing.direction)
             )
             if (Dedupe.decide(candidate, other) != DedupeDecision.NOT_DUPLICATE) {
-                return mergeInto(existing, candidate)
+                return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
             }
         }
         val id = dao.insertTransaction(
@@ -1008,7 +1093,11 @@ class TraceRepository(
      */
     private suspend fun mergeInto(
         existing: TransactionEntity,
-        candidate: DedupeCandidate
+        candidate: DedupeCandidate,
+        source: String = "SMS",
+        mode: String? = null,
+        sourceSender: String = "",
+        sourceBody: String = ""
     ): IngestResult {
         dao.insertTransaction(
             TransactionEntity(
@@ -1017,10 +1106,13 @@ class TraceRepository(
                 category = existing.category,
                 direction = candidate.direction.name,
                 timestampMillis = candidate.timestampMillis,
-                source = "SMS",
+                source = source,
                 utr = candidate.utr,
                 accountLast4 = candidate.accountLast4,
-                mergedIntoId = existing.id
+                mode = mode,
+                mergedIntoId = existing.id,
+                sourceSender = sourceSender,
+                sourceBody = sourceBody
             )
         )
         dao.updateTransaction(existing.copy(mergedCount = existing.mergedCount + 1))
@@ -1035,6 +1127,8 @@ class TraceRepository(
         dao.getTransactionById(transactionId)?.let { tx ->
             dao.updateTransaction(tx.copy(mergedCount = 0))
         }
+        checkBudgetAlert()
+        notifyWidget()
     }
 
     // --- Slice 2: review queue ---

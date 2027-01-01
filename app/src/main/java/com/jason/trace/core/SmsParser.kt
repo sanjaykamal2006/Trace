@@ -215,8 +215,11 @@ object SmsParser {
         RegexOption.IGNORE_CASE
     )
 
-    private fun stripBalanceTail(text: String): String =
+    fun stripBalanceTail(text: String): String =
         text.replace(balanceTailRegex, " ").trim()
+
+    fun hasForeignCurrency(text: String): Boolean =
+        foreignCurrencyRegex.containsMatchIn(text)
 
     fun isCreditCardBillPayment(lower: String): Boolean =
         Regex(

@@ -70,8 +70,23 @@ class AutoBackupWorker(
                 f.name.startsWith("trace-auto-20") && f.name.endsWith(".tracebackup")
             }?.sortedByDescending { it.name }.orEmpty()
             dated.drop(5).forEach { it.delete() }
-            repo.markBackupDone()
+            repo.markAutoBackupDone()
             return true
+        }
+
+        fun latestSnapshotFile(context: Context): File? =
+            File(context.filesDir, "auto_backups/trace-auto-latest.tracebackup")
+                .takeIf { it.exists() && it.length() > 0 }
+
+        suspend fun restoreLatestSnapshot(context: Context, repo: TraceRepository): Int {
+            val file = latestSnapshotFile(context)
+                ?: throw IllegalStateException("No local auto-backup snapshot found")
+            val passphrase = DbEncryption.passphrase(context).toCharArray()
+            val data = BackupCodec.fromJson(
+                String(BackupCrypto.decrypt(file.readBytes(), passphrase), Charsets.UTF_8)
+            )
+            repo.restoreBackupData(data)
+            return data.transactions.size
         }
     }
 }

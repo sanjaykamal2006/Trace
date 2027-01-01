@@ -38,8 +38,22 @@ object PdfStatementImport {
                 val stripper = PDFTextStripper().apply {
                     sortByPosition = true
                 }
-                val text = stripper.getText(pd)
-                Outcome.Parsed(parseExtractedText(text))
+                val combined = mutableListOf<CsvImport.Row>()
+                var skipped = 0
+                var lastReason = ""
+                for (page in 1..pd.numberOfPages) {
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    val pageRes = parseExtractedText(stripper.getText(pd))
+                    combined += pageRes.rows
+                    skipped += pageRes.skipped
+                    if (pageRes.skipReason.isNotBlank()) lastReason = pageRes.skipReason
+                }
+                if (combined.isEmpty() && skipped == 0) {
+                    Outcome.Parsed(CsvImport.Result(emptyList(), 0, "no dated statement rows found in PDF"))
+                } else {
+                    Outcome.Parsed(CsvImport.Result(combined, skipped, lastReason))
+                }
             }
         } catch (_: InvalidPasswordException) {
             if (password.isNullOrEmpty()) Outcome.NeedsPassword else Outcome.WrongPassword
@@ -89,7 +103,7 @@ object PdfStatementImport {
             // Extract decimal-formatted currency numbers cleanly so ref IDs
             // (12-digit UTRs) don't look like money amounts.
             val moneyMatches = Regex(
-                """(?:\(\s*)?(?:Rs\.?|INR|₹)?\s*([0-9]{1,3}(?:,[0-9]{2,3})*\.[0-9]{2}|[0-9]+\.[0-9]{2})\s*\)?(?:\s*(Cr|Dr)\b)?""",
+                """(-?\s*(?:\(\s*)?(?:Rs\.?|INR|₹)?\s*[0-9]{1,3}(?:,[0-9]{2,3})*\.[0-9]{2}|-?\s*(?:\(\s*)?(?:Rs\.?|INR|₹)?\s*[0-9]+\.[0-9]{2})\s*\)?(?:\s*(Cr|Dr)\b)?""",
                 RegexOption.IGNORE_CASE
             ).findAll(rest).toList()
             if (moneyMatches.isEmpty()) continue
@@ -103,16 +117,15 @@ object PdfStatementImport {
             } else {
                 moneyMatches.last()
             }
-            val amtRaw = txnMatch.groupValues[1]
+            val rawNum = txnMatch.groupValues[1]
+            val amtRaw = rawNum.replace(Regex("[^0-9.,]"), "")
             val marker = txnMatch.groupValues[2].uppercase()
             val fullToken = txnMatch.value.trim()
+            val explicitDebit = marker == "DR" || fullToken.startsWith("(") || fullToken.startsWith("-")
             val isCredit = when {
                 marker == "CR" -> true
-                marker == "DR" -> false
-                fullToken.startsWith("(") -> false
-                lower.contains("cr/") || lower.contains("credit") || lower.contains("received") ||
-                    lower.contains("refund") || lower.contains("deposit") || lower.contains("cashback") -> true
-                else -> false
+                explicitDebit -> false
+                else -> isCreditPdfNarration(lower)
             }
             val narration = rest.substring(0, moneyMatches.first().range.first).trim()
             val cleanDate = dateRaw.replace("'", "")
@@ -121,6 +134,12 @@ object PdfStatementImport {
         }
         return CsvImport.parse(csvLines.joinToString("\n"))
     }
+
+    private fun isCreditPdfNarration(lower: String): Boolean =
+        Regex(
+            """\b(credited|cr/|upi[-/ ]credit|neft[-/ ]cr|imps[-/ ]cr|received|refunded|refund of|deposited|salary|interest\s*cr|cashback\s+(?:credited|received))\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(lower)
 
     private fun isFooterOrSummaryLine(line: String): Boolean {
         val l = line.lowercase()

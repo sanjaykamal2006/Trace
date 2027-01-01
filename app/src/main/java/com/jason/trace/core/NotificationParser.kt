@@ -83,6 +83,31 @@ object NotificationParser {
     )
 
     /**
+     * Classify a payment or email notification so foreign-currency
+     * alerts route to Review rather than reading Avl Limit as spend.
+     */
+    fun classify(
+        packageName: String,
+        title: String,
+        text: String,
+        allowEmailNotifications: Boolean = false
+    ): SmsOutcome {
+        if (!isSupportedApp(packageName, allowEmailNotifications)) return SmsOutcome.Ignored
+        val combined = "$title $text".trim()
+        val lower = combined.lowercase()
+        if (ignorePhrases.any { it in lower } || SmsParser.isIgnorable(combined)) {
+            return SmsOutcome.Ignored
+        }
+        if (isEmailApp(packageName) && bankSignals.none { it in lower }) {
+            return SmsOutcome.Ignored
+        }
+        val parsed = parse(packageName, title, text, allowEmailNotifications)
+        if (parsed != null) return SmsOutcome.Parsed(parsed)
+        if (SmsParser.isForeignTransaction(combined)) return SmsOutcome.NeedsReview
+        return SmsOutcome.Ignored
+    }
+
+    /**
      * Parse a payment notification, or null if it is not a completed
      * transaction. [title] and [text] are the notification's fields.
      */
@@ -95,10 +120,11 @@ object NotificationParser {
         if (!isSupportedApp(packageName, allowEmailNotifications)) return null
         val combined = "$title $text".trim()
         val lower = combined.lowercase()
-        if (ignorePhrases.any { it in lower }) return null
+        if (ignorePhrases.any { it in lower } || SmsParser.isIgnorable(combined)) return null
         if (isEmailApp(packageName) && bankSignals.none { it in lower }) return null
 
-        val amountMatch = amountRegex.find(combined) ?: return null
+        val transactionText = SmsParser.stripBalanceTail(combined)
+        val amountMatch = amountRegex.find(transactionText) ?: return null
         val amountPaise = Money.parseRupeesToPaise(amountMatch.groupValues[1])
             ?: return null
 

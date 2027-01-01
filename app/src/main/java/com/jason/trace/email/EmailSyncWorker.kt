@@ -23,10 +23,12 @@ class EmailSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val db = TraceDatabase.create(applicationContext)
-        val repo = TraceRepository(db.dao(), applicationContext)
-        repo.syncAllImapAccounts()
-        return Result.success()
+        return runCatching {
+            val db = TraceDatabase.create(applicationContext)
+            val repo = TraceRepository(db.dao(), applicationContext)
+            val (_, error) = repo.syncAllImapAccounts()
+            if (error != null) Result.retry() else Result.success()
+        }.getOrElse { Result.retry() }
     }
 
     companion object {

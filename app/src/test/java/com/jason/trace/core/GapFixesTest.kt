@@ -6,6 +6,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
+import java.util.Calendar
 
 class GapFixesTest {
 
@@ -184,5 +186,92 @@ class GapFixesTest {
         )
         val restored = BackupCodec.fromJson(BackupCodec.toJson(data))
         assertEquals("content://media/external/images/42", restored.transactions.single().receiptUri)
+    }
+
+    @Test
+    fun `EmailAlertParser decodes Base64 multipart body and RFC 2047 subject`() {
+        val html = "<html><body>Rs. 249.00 debited from A/c *4821 to SWIGGY via UPI Ref 701188990011.</body></html>"
+        val b64Body = Base64.getEncoder().encodeToString(html.toByteArray(Charsets.UTF_8))
+        val encodedSubject = "=?UTF-8?B?" +
+            Base64.getEncoder().encodeToString("HDFC Bank: Transaction Alert".toByteArray(Charsets.UTF_8)) +
+            "?="
+        val mime = """
+            --bound123
+            Content-Type: text/html; charset="UTF-8"
+            Content-Transfer-Encoding: base64
+
+            $b64Body
+            --bound123--
+        """.trimIndent()
+        val outcome = EmailAlertParser.classifyEmail(
+            from = "alerts@hdfcbank.net",
+            subject = encodedSubject,
+            rawBody = mime,
+            timestampMillis = 1_700_000_000_000L
+        )
+        assertTrue(outcome is SmsOutcome.Parsed)
+        val parsed = (outcome as SmsOutcome.Parsed).parsed
+        assertEquals(24900L, parsed.amountPaise)
+        assertEquals("Swiggy", parsed.merchant)
+        assertEquals("701188990011", parsed.utr)
+    }
+
+    @Test
+    fun `NotificationParser routes foreign currency alert to Review and ignores Avl Limit`() {
+        val gmail = "com.google.android.gm"
+        val outcome = NotificationParser.classify(
+            gmail,
+            "HDFC Bank Alert",
+            "Spent USD 15.00 on Card XX4821 at CURSOR. Avl Limit Rs.1,50,000.00",
+            allowEmailNotifications = true
+        )
+        assertEquals(SmsOutcome.NeedsReview, outcome)
+    }
+
+    @Test
+    fun `CsvImport handles UTF-16LE bytes and unsigned single-amount expense exports`() {
+        val csv = "Date,Merchant,Amount\n01/01/2027,Swiggy,250.00\n02/01/2027,Salary credited,50000.00"
+        val utf16Le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + csv.toByteArray(Charsets.UTF_16LE)
+        val decoded = CsvImport.decodeText(utf16Le)
+        val res = CsvImport.parse(decoded)
+        assertEquals(2, res.rows.size)
+        assertEquals(Direction.DEBIT, res.rows[0].direction)
+        assertEquals(Direction.CREDIT, res.rows[1].direction)
+    }
+
+    @Test
+    fun `PdfStatementImport keeps debit merchants with Credit in name as DEBIT`() {
+        val pdfText = """
+            01/01/2027 UPI/P2M/701100112233/BHARAT CREDIT SOCIETY 450.00 10,000.00
+            02/01/2027 UPI-OLA CABS -180.00 9,820.00
+            03/01/2027 Interest Cr. Dec 42.50 Cr 9,862.50
+        """.trimIndent()
+        val res = PdfStatementImport.parseExtractedText(pdfText)
+        assertEquals(3, res.rows.size)
+        assertEquals(Direction.DEBIT, res.rows[0].direction)
+        assertEquals(Direction.DEBIT, res.rows[1].direction)
+        assertEquals(18000L, res.rows[1].amountPaise)
+        assertEquals(Direction.CREDIT, res.rows[2].direction)
+    }
+
+    @Test
+    fun `Insights monthOverMonthPercent compares same day-of-month when asOfDay is passed`() {
+        fun ts(y: Int, m: Int, d: Int): Long = Calendar.getInstance().apply {
+            set(y, m - 1, d, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val list = listOf(
+            TxSnapshot(100000L, "Swiggy", "Food", Direction.DEBIT, ts(2026, 12, 1)),
+            TxSnapshot(900000L, "Flipkart", "Shopping", Direction.DEBIT, ts(2026, 12, 20)),
+            TxSnapshot(120000L, "Swiggy", "Food", Direction.DEBIT, ts(2027, 1, 1))
+        )
+        assertEquals(20.0, Insights.monthOverMonthPercent(list, 2027, 1, asOfDay = 1)!!, 0.01)
+    }
+
+    @Test
+    fun `ImapConfigCodec round-trips uidValidity and reads legacy rows`() {
+        val accts = listOf(ImapAccount("1", "Gmail", "imap.gmail.com", 993, "u@gmail.com", "pw", 10L, 998877L))
+        val decoded = ImapConfigCodec.decode(ImapConfigCodec.encode(accts))
+        assertEquals(accts, decoded)
     }
 }

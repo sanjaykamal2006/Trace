@@ -60,8 +60,8 @@ private val pages = listOf(
     OnboardingPage(
         title = "What Trace ignores",
         body = "OTPs, offers, balance alerts, and personal texts are " +
-            "discarded immediately. Zero account, zero cloud, zero " +
-            "internet permission.",
+            "discarded immediately. Zero account, zero cloud, zero tracking " +
+            "— internet is used only if you connect an IMAP inbox.",
         icon = TraceIconKind.SHIELD,
         vertices = 6
     ),

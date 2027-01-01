@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -74,6 +75,7 @@ import com.jason.trace.core.BackupCrypto
 import com.jason.trace.core.BackupData
 import com.jason.trace.core.BackupException
 import com.jason.trace.core.BillSplit
+import com.jason.trace.core.Categories
 import com.jason.trace.core.CsvExport
 import com.jason.trace.core.CsvImport
 import com.jason.trace.core.Direction
@@ -255,6 +257,9 @@ internal fun AboutScreen(
         .collectAsState(initial = null)
     var alertsOn by remember { mutableStateOf(true) }
     var lastBackupAt by remember { mutableStateOf<Long?>(null) }
+    var lastAutoBackupAt by remember { mutableStateOf<Long?>(null) }
+    var hasLocalAutoSnapshot by remember { mutableStateOf(false) }
+    var confirmAutoRestore by remember { mutableStateOf(false) }
     var backupLoaded by remember { mutableStateOf(false) }
 
     var confirmClear by remember { mutableStateOf(false) }
@@ -279,6 +284,8 @@ internal fun AboutScreen(
         autoBackupOn = repository.isAutoBackupEnabled()
         imapAccounts = repository.getImapAccounts()
         lastBackupAt = repository.lastBackupAt()
+        lastAutoBackupAt = repository.lastAutoBackupAt()
+        hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
         backupLoaded = true
     }
 
@@ -364,7 +371,11 @@ internal fun AboutScreen(
                         Toast.makeText(context, pdfOutcome.message, Toast.LENGTH_LONG).show()
                     }
                     is PdfStatementImport.Outcome.Parsed -> {
-                        val (imported, merged) = repository.importCsvRows(pdfOutcome.result.rows)
+                        val (imported, merged) = repository.importCsvRows(
+                            pdfOutcome.result.rows,
+                            sourceLabel = "PDF",
+                            modeLabel = "PDF statement"
+                        )
                         Toast.makeText(
                             context,
                             "PDF import: $imported added, $merged merged, " +
@@ -375,15 +386,22 @@ internal fun AboutScreen(
                 }
                 return@launch
             }
-            val parsed = when {
-                XlsxImport.isXlsx(bytes) -> XlsxImport.parse(bytes)
-                XlsImport.isHtmlTable(bytes) || XlsImport.isBinaryXls(bytes) -> XlsImport.parse(bytes)
-                else -> CsvImport.parse(bytes.toString(Charsets.UTF_8))
+            val (sourceLabel, modeLabel, parsed) = withContext(Dispatchers.IO) {
+                when {
+                    XlsxImport.isXlsx(bytes) -> Triple("XLSX", "XLSX import", XlsxImport.parse(bytes))
+                    XlsImport.isHtmlTable(bytes) || XlsImport.isBinaryXls(bytes) ->
+                        Triple("XLS", "XLS import", XlsImport.parse(bytes))
+                    else -> Triple("CSV", "CSV import", CsvImport.parse(CsvImport.decodeText(bytes)))
+                }
             }
-            val (imported, merged) = repository.importCsvRows(parsed.rows)
+            val (imported, merged) = repository.importCsvRows(
+                parsed.rows,
+                sourceLabel = sourceLabel,
+                modeLabel = modeLabel
+            )
             Toast.makeText(
                 context,
-                "Statement import: $imported added, $merged merged as " +
+                "$sourceLabel import: $imported added, $merged merged as " +
                     "duplicates, ${parsed.skipped} rows skipped" +
                     if (parsed.skipReason.isNotBlank()) " (${parsed.skipReason})" else "",
                 Toast.LENGTH_LONG
@@ -536,6 +554,12 @@ internal fun AboutScreen(
                                     onClick = onImportSms,
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) { Text("Import last 90 days of SMS") }
+                                TextButton(
+                                    onClick = {
+                                        scope.launch { repository.setAutoTrackingEnabled(false) }
+                                    },
+                                    modifier = Modifier.align(Alignment.End)
+                                ) { Text("Pause SMS auto-tracking") }
                             }
                         }
                         if (importState is ImportState.Done) {
@@ -667,7 +691,7 @@ internal fun AboutScreen(
                     shape = segmentedShape(4, autoCount),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(segmentedShape(2, autoCount))
+                        .clip(segmentedShape(4, autoCount))
                         .clickable { onOpenReview() }
                 ) {
                     Box(Modifier.padding(14.dp)) {
@@ -809,16 +833,31 @@ internal fun AboutScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = segmentedShape(4, dataCount),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { mod ->
+                        if (hasLocalAutoSnapshot) {
+                            mod.clip(segmentedShape(4, dataCount))
+                                .clickable { confirmAutoRestore = true }
+                        } else mod
+                    }
             ) {
                 Box(Modifier.padding(14.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.BACKUP,
                         title = "Auto daily backup",
-                        subtitle = if (autoBackupOn) {
-                            "Encrypted daily snapshot saved on this phone"
-                        } else {
-                            "Schedule an automatic daily encrypted .tracebackup"
+                        subtitle = buildString {
+                            if (autoBackupOn) {
+                                append("Local daily encrypted snapshot on this phone")
+                            } else {
+                                append("Schedule an automatic daily encrypted .tracebackup")
+                            }
+                            if (hasLocalAutoSnapshot) {
+                                val whenText = lastAutoBackupAt?.let {
+                                    SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH).format(Date(it))
+                                } ?: "available"
+                                append(" · Tap to restore snapshot ($whenText)")
+                            }
                         },
                         trailing = {
                             PixelSwitch(
@@ -832,10 +871,11 @@ internal fun AboutScreen(
                                             withContext(Dispatchers.IO) {
                                                 AutoBackupWorker.runNow(context, repository)
                                             }
-                                            lastBackupAt = System.currentTimeMillis()
+                                            lastAutoBackupAt = System.currentTimeMillis()
+                                            hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
                                             Toast.makeText(
                                                 context,
-                                                "Auto backup enabled & snapshot saved",
+                                                "Auto backup enabled & local snapshot saved",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -1064,7 +1104,11 @@ internal fun AboutScreen(
                         is PdfStatementImport.Outcome.Parsed -> {
                             pendingPdfBytes = null
                             pdfWrongPassword = false
-                            val (imported, merged) = repository.importCsvRows(pdfOutcome.result.rows)
+                            val (imported, merged) = repository.importCsvRows(
+                                pdfOutcome.result.rows,
+                                sourceLabel = "PDF",
+                                modeLabel = "PDF statement"
+                            )
                             Toast.makeText(
                                 context,
                                 "PDF import: $imported added, $merged merged, " +
@@ -1089,6 +1133,14 @@ internal fun AboutScreen(
             },
             onAddAccount = { candidate ->
                 scope.launch {
+                    val alreadyExists = imapAccounts.any {
+                        it.email.equals(candidate.email, ignoreCase = true) &&
+                            it.host.equals(candidate.host, ignoreCase = true)
+                    }
+                    if (alreadyExists) {
+                        emailSyncStatus = "${candidate.email} is already connected."
+                        return@launch
+                    }
                     emailSyncBusy = true
                     emailSyncStatus = "Testing TLS connection to ${candidate.host}…"
                     val test = withContext(Dispatchers.IO) { ImapSyncClient.testConnection(candidate) }
@@ -1126,6 +1178,40 @@ internal fun AboutScreen(
                 }
             }
         )
+    }
+
+    if (confirmAutoRestore) {
+        PixelBottomSheet(
+            onDismissRequest = { confirmAutoRestore = false },
+            title = "Restore local daily snapshot?",
+            subtitle = "Replaces your current database with the latest local snapshot saved on this phone."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { confirmAutoRestore = false }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        confirmAutoRestore = false
+                        scope.launch {
+                            backupBusy = true
+                            val res = withContext(Dispatchers.IO) {
+                                runCatching { AutoBackupWorker.restoreLatestSnapshot(context, repository) }
+                            }
+                            backupBusy = false
+                            res.fold(
+                                onSuccess = { n -> backupMessage = "Restored $n transactions from local snapshot." },
+                                onFailure = { e -> backupMessage = e.message ?: "Restore failed." }
+                            )
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Restore") }
+            }
+        }
     }
 
     if (confirmClear) {
@@ -1328,6 +1414,8 @@ internal fun SplitsScreen(repository: TraceRepository) {
     var customMode by remember { mutableStateOf(false) }
     var customText by remember { mutableStateOf("") }
     var addAsExpense by remember { mutableStateOf(true) }
+    var splitCategory by remember { mutableStateOf("Food") }
+    var categoryManual by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val balances = BillSplit.balances(
@@ -1405,7 +1493,13 @@ internal fun SplitsScreen(repository: TraceRepository) {
                 ) {
                     PixelTonalTextField(
                         value = title,
-                        onValueChange = { title = it },
+                        onValueChange = {
+                            title = it
+                            if (!categoryManual) {
+                                splitCategory = Categories.categoriseFromText(it, it)
+                                    .takeUnless { cat -> cat == Categories.UNCATEGORISED } ?: "Food"
+                            }
+                        },
                         placeholder = "What was it? (e.g. Dinner)",
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1452,6 +1546,20 @@ internal fun SplitsScreen(repository: TraceRepository) {
                             checked = addAsExpense,
                             onCheckedChange = { addAsExpense = it }
                         )
+                    }
+                    if (addAsExpense) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            items(Categories.builtIn.filter { it != Categories.UNCATEGORISED }) { cat ->
+                                CategoryChip(
+                                    label = cat,
+                                    color = CategoryColors.forCategory(cat),
+                                    selected = splitCategory == cat
+                                ) {
+                                    splitCategory = cat
+                                    categoryManual = true
+                                }
+                            }
+                        }
                     }
                     error?.let {
                         Text(
@@ -1510,7 +1618,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                             TransactionEntity(
                                                 amountPaise = yourShare,
                                                 merchant = splitTitle,
-                                                category = "Food",
+                                                category = splitCategory,
                                                 direction = Direction.DEBIT.name,
                                                 timestampMillis = System.currentTimeMillis(),
                                                 note = "My share of a split bill"
@@ -1716,20 +1824,33 @@ private fun ProfileCard(repository: TraceRepository) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: Exception) { }
-            scope.launch { repository.setProfilePhoto(uri.toString()) }
+            scope.launch {
+                val copied = copyImageToAppStorage(context, uri, "profile", "avatar")
+                if (copied != null) {
+                    repository.setProfilePhoto(copied)
+                } else {
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (_: Exception) { }
+                    repository.setProfilePhoto(uri.toString())
+                }
+            }
         }
     }
-    val bitmap = remember(photoUri) {
-        photoUri?.let {
-            try {
-                context.contentResolver.openInputStream(Uri.parse(it))
-                    ?.use { stream -> BitmapFactory.decodeStream(stream) }
-            } catch (_: Exception) { null }
+    val bitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = photoUri
+    ) {
+        value = photoUri?.let {
+            withContext(Dispatchers.IO) {
+                try {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    context.contentResolver.openInputStream(Uri.parse(it))
+                        ?.use { stream -> BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap() }
+                } catch (_: Exception) { null }
+            }
         }
     }
 
@@ -1753,7 +1874,7 @@ private fun ProfileCard(repository: TraceRepository) {
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = bitmap!!,
                         contentDescription = "Profile photo",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -1801,7 +1922,7 @@ private fun ProfileCard(repository: TraceRepository) {
                 }
             }
             Text(
-                "Stored only on this phone. Trace has no account and no internet.",
+                "Stored locally on this phone in encrypted storage.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center

@@ -33,6 +33,31 @@ object CsvImport {
         "dd/MM/yyyy HH:mm", "dd-MM-yyyy HH:mm", "MMM dd, yyyy", "dd-MMM-yyyy HH:mm", "dd MMM ''yy", "dd-MMM-''yy", "MMM dd ''yy"
     )
 
+    /** Decodes UTF-16LE/BE BOM, UTF-8, or Windows-1252 CSV bytes safely. */
+    fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 2) {
+            if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            }
+            if (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            }
+        }
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+        ) {
+            return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        }
+        return try {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (_: Exception) {
+            String(bytes, java.nio.charset.Charset.forName("windows-1252"))
+        }
+    }
+
     fun parse(csv: String): Result {
         val cleanedCsv = csv.trimStart('\uFEFF')
         val lines = splitLines(cleanedCsv).filter { it.isNotBlank() }
@@ -84,6 +109,21 @@ object CsvImport {
             hasHeader -> lines.drop(1)
             else -> lines
         }
+        // If there's only one unsigned Amount column (no Type/Debit/Credit columns)
+        // and no rows use negative/-/(...)/Dr/Cr markers, treat positive rows as
+        // expenses unless narration signals an incoming credit.
+        val hasSignedAmounts = if (amountIdx >= 0 && debitIdx < 0 && creditIdx < 0) {
+            dataLines.any { line ->
+                val raw = splitRow(line, delimiter).getOrNull(amountIdx)?.trim().orEmpty()
+                raw.startsWith("-") || raw.startsWith("+") ||
+                    (raw.startsWith("(") && raw.endsWith(")")) ||
+                    raw.endsWith(" Dr", ignoreCase = true) ||
+                    raw.endsWith(" Cr", ignoreCase = true) ||
+                    Regex("""[0-9](Dr|Cr)$""", RegexOption.IGNORE_CASE).containsMatchIn(raw)
+            }
+        } else {
+            true
+        }
         for (line in dataLines) {
             val cells = splitRow(line, delimiter)
             fun cell(idx: Int): String =
@@ -119,17 +159,23 @@ object CsvImport {
                 }
                 rawAmount.isNotBlank() -> {
                     val trimmed = rawAmount.trim()
-                    // Accounting negative "(250.00)", trailing Dr =
-                    // debit; trailing Cr = credit; "-" = debit.
                     val negative = trimmed.startsWith("-") ||
                         (trimmed.startsWith("(") && trimmed.endsWith(")")) ||
                         trimmed.endsWith(" Dr", ignoreCase = true) ||
                         (trimmed.endsWith("Dr", ignoreCase = true) &&
                             !trimmed.endsWith("Cr", ignoreCase = true))
+                    val explicitCredit = trimmed.startsWith("+") ||
+                        trimmed.endsWith(" Cr", ignoreCase = true) ||
+                        Regex("""[0-9]Cr$""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)
                     amountPaise = Money.parseRupeesToPaise(
-                        rawAmount.replace("-", "")
+                        rawAmount.replace("-", "").replace("+", "")
                     )
-                    direction = if (negative) Direction.DEBIT else Direction.CREDIT
+                    direction = when {
+                        negative -> Direction.DEBIT
+                        explicitCredit || hasSignedAmounts -> Direction.CREDIT
+                        isLikelyCreditNarration(rawMerchant) -> Direction.CREDIT
+                        else -> Direction.DEBIT
+                    }
                 }
             }
             // Sanity: > ₹10 crore in one statement row is a shifted
@@ -184,6 +230,14 @@ object CsvImport {
                 else -> "rows had unreadable date or amount"
             }
         )
+    }
+
+    private fun isLikelyCreditNarration(raw: String): Boolean {
+        val lower = raw.lowercase()
+        return Regex(
+            """\b(credited|received|salary|interest\s*cr|cashback|deposited|refund\s+of|refunded|upi[-/ ]credit)\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(lower)
     }
 
     /** "Upi-debit-866237517608-SWIGGY" -> "SWIGGY" style cleanup. */

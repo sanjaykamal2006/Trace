@@ -13,7 +13,8 @@ data class ImapAccount(
     val port: Int,
     val email: String,
     val appPassword: String,
-    val lastUid: Long = 0L
+    val lastUid: Long = 0L,
+    val uidValidity: Long = 0L
 )
 
 data class EmailPreset(
@@ -46,7 +47,8 @@ object ImapConfigCodec {
                 a.port.toString(),
                 clean(a.email),
                 clean(a.appPassword),
-                a.lastUid.toString()
+                a.lastUid.toString(),
+                a.uidValidity.toString()
             ).joinToString(SEP_FIELD)
         }
 
@@ -65,7 +67,8 @@ object ImapConfigCodec {
                 port = p[3].toIntOrNull() ?: 993,
                 email = email,
                 appPassword = p[5],
-                lastUid = p[6].toLongOrNull() ?: 0L
+                lastUid = p[6].toLongOrNull() ?: 0L,
+                uidValidity = p.getOrNull(7)?.toLongOrNull() ?: 0L
             )
         }
     }
@@ -101,10 +104,155 @@ object EmailAlertParser {
         RegexOption.IGNORE_CASE
     )
 
-    /** Decodes Quoted-Printable fragments + strips HTML into plain text lines. */
-    fun extractPlainText(rawBody: String): String {
-        val qp = decodeQuotedPrintable(rawBody)
-        var text = qp
+    /** Decodes RFC 2047 encoded words (=?UTF-8?B?...?= and =?UTF-8?Q?...?=). */
+    fun decodeRfc2047(header: String): String {
+        if (!header.contains("=?")) return header
+        val pattern = Regex("""=\?([^?]+)\?([BQ])\?([^?]*)\?=""", RegexOption.IGNORE_CASE)
+        val collapsed = header.replace(Regex("""\?=\s+=\?"""), "?==?")
+        return pattern.replace(collapsed) { m ->
+            val charsetName = m.groupValues[1].trim()
+            val encoding = m.groupValues[2].uppercase()
+            val payload = m.groupValues[3]
+            val charset = runCatching { java.nio.charset.Charset.forName(charsetName) }
+                .getOrDefault(Charsets.UTF_8)
+            val bytes = when (encoding) {
+                "B" -> decodeBase64Bytes(payload)
+                "Q" -> decodeQuotedPrintable(payload.replace("_", " ")).toByteArray(Charsets.UTF_8)
+                else -> payload.toByteArray(Charsets.UTF_8)
+            }
+            String(bytes, charset)
+        }
+    }
+
+    /** Decodes MIME multipart / Base64 / Quoted-Printable + strips HTML into plain text. */
+    fun extractPlainText(rawBody: String, transferEncoding: String = ""): String {
+        val boundary = Regex("""boundary=["']?([^"';\r\n]+)["']?""", RegexOption.IGNORE_CASE)
+            .find(rawBody)?.groupValues?.get(1)?.trim()
+            ?: Regex("""(?m)^--([A-Za-z0-9'()+_,./:=?-]{4,70})\r?$""")
+                .find(rawBody)?.groupValues?.get(1)?.trim()
+                ?.takeIf { rawBody.contains("Content-Type:", ignoreCase = true) }
+        val decodedBody = if (!boundary.isNullOrBlank() && rawBody.contains("--$boundary")) {
+            extractFromMultipart(rawBody, boundary)
+        } else {
+            decodeLeafBody(rawBody, transferEncoding)
+        }
+        return stripHtml(decodedBody)
+    }
+
+    private fun extractFromMultipart(raw: String, boundary: String): String {
+        val afterFirstBoundary = raw.substringAfter("--$boundary", "")
+        if (afterFirstBoundary.isEmpty()) return raw
+        val parts = afterFirstBoundary.split("--$boundary")
+        val textParts = mutableListOf<String>()
+        val htmlParts = mutableListOf<String>()
+        for (part in parts) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty() || trimmed == "--") continue
+            val nestedBoundary = Regex("""(?im)^Content-Type:[^\r\n]*boundary=["']?([^"';\r\n]+)["']?""")
+                .find(trimmed)?.groupValues?.get(1)?.trim()
+            if (!nestedBoundary.isNullOrBlank() && trimmed.contains("--$nestedBoundary")) {
+                val nested = extractFromMultipart(trimmed, nestedBoundary)
+                if (nested.isNotBlank()) textParts += nested
+                continue
+            }
+            val splitIdx = trimmed.indexOf("\r\n\r\n").let { crlf ->
+                if (crlf >= 0) crlf + 4 else trimmed.indexOf("\n\n").let { lf ->
+                    if (lf >= 0) lf + 2 else -1
+                }
+            }
+            if (splitIdx < 0) continue
+            val partHeaders = trimmed.substring(0, splitIdx)
+            val partBody = trimmed.substring(splitIdx)
+            val contentType = Regex("""(?im)^Content-Type:\s*([^\r\n;]+)""")
+                .find(partHeaders)?.groupValues?.get(1)?.trim()?.lowercase().orEmpty()
+            val cte = Regex("""(?im)^Content-Transfer-Encoding:\s*([^\r\n;]+)""")
+                .find(partHeaders)?.groupValues?.get(1)?.trim()?.lowercase().orEmpty()
+            if (contentType.startsWith("image/") ||
+                contentType.startsWith("application/") ||
+                contentType.startsWith("multipart/")
+            ) continue
+            val decoded = decodeLeafBody(partBody, cte)
+            if (contentType.contains("html")) htmlParts += decoded else textParts += decoded
+        }
+        return when {
+            textParts.isNotEmpty() && textParts.joinToString("\n").isNotBlank() ->
+                textParts.joinToString("\n")
+            htmlParts.isNotEmpty() -> htmlParts.joinToString("\n")
+            else -> raw
+        }
+    }
+
+    private fun decodeLeafBody(body: String, explicitEncoding: String = ""): String {
+        var content = body
+        var enc = explicitEncoding.trim().lowercase()
+        // Strip synthetic or MIME leaf headers if present at the top.
+        if (content.startsWith("Content-Transfer-Encoding:", ignoreCase = true) ||
+            content.startsWith("Content-Type:", ignoreCase = true) ||
+            content.startsWith("MIME-Version:", ignoreCase = true)
+        ) {
+            val splitIdx = content.indexOf("\r\n\r\n").let { c ->
+                if (c >= 0) c + 4 else content.indexOf("\n\n").let { l -> if (l >= 0) l + 2 else -1 }
+            }
+            if (splitIdx > 0) {
+                val hdr = content.substring(0, splitIdx)
+                if (enc.isEmpty()) {
+                    enc = Regex("""(?im)^Content-Transfer-Encoding:\s*([^\r\n;]+)""")
+                        .find(hdr)?.groupValues?.get(1)?.trim()?.lowercase().orEmpty()
+                }
+                content = content.substring(splitIdx)
+            }
+        }
+        if (enc == "base64" || (enc.isEmpty() && looksLikeBase64Block(content))) {
+            val decoded = decodeBase64(content)
+            if (decoded.isNotBlank()) return decoded
+        }
+        return decodeQuotedPrintable(content)
+    }
+
+    private fun looksLikeBase64Block(s: String): Boolean {
+        val compact = s.replace(Regex("""[\r\n\s]"""), "")
+        if (compact.length < 24 || compact.length % 4 != 0) return false
+        return Regex("""^[A-Za-z0-9+/]+=*$""").matches(compact)
+    }
+
+    fun decodeBase64(input: String): String {
+        val bytes = decodeBase64Bytes(input)
+        return if (bytes.isEmpty()) "" else String(bytes, Charsets.UTF_8)
+    }
+
+    private fun decodeBase64Bytes(input: String): ByteArray {
+        val clean = input.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }
+        if (clean.length < 4) return ByteArray(0)
+        val out = java.io.ByteArrayOutputStream()
+        var i = 0
+        fun valOf(c: Char): Int = when (c) {
+            in 'A'..'Z' -> c.code - 'A'.code
+            in 'a'..'z' -> c.code - 'a'.code + 26
+            in '0'..'9' -> c.code - '0'.code + 52
+            '+' -> 62
+            '/' -> 63
+            else -> -1
+        }
+        while (i + 3 < clean.length) {
+            val c0 = valOf(clean[i])
+            val c1 = valOf(clean[i + 1])
+            if (c0 < 0 || c1 < 0) break
+            val b2 = clean[i + 2]
+            val b3 = clean[i + 3]
+            val c2 = if (b2 == '=') 0 else valOf(b2)
+            val c3 = if (b3 == '=') 0 else valOf(b3)
+            if (c2 < 0 || c3 < 0) break
+            val triple = (c0 shl 18) or (c1 shl 12) or (c2 shl 6) or c3
+            out.write((triple shr 16) and 0xFF)
+            if (b2 != '=') out.write((triple shr 8) and 0xFF)
+            if (b3 != '=') out.write(triple and 0xFF)
+            i += 4
+        }
+        return out.toByteArray()
+    }
+
+    private fun stripHtml(decodedInput: String): String {
+        var text = decodedInput
             .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
             .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
             .replace(Regex("(?i)<(br|p|div|tr|li)[^>]*>"), "\n")
@@ -150,22 +298,26 @@ object EmailAlertParser {
 
     /** Quickly decides from headers/snippet whether an email could be a bank/UPI alert. */
     fun looksLikeFinancialAlert(from: String, subject: String, plainSnippet: String = ""): Boolean {
-        val combined = "$from $subject $plainSnippet".lowercase()
+        val decodedFrom = decodeRfc2047(from)
+        val decodedSubject = decodeRfc2047(subject)
+        val combined = "$decodedFrom $decodedSubject $plainSnippet".lowercase()
         if (mailIgnorePhrases.any { it in combined }) return false
-        if (SmsParser.isIgnorable("$subject $plainSnippet")) return false
-        val hasSenderSignal = bankDomainOrSenderSignals.any { it in from.lowercase() }
-        val hasTxnVerb = transactionVerbRegex.containsMatchIn("$subject $plainSnippet")
-        val hasMoneyOrBank = amountRegex.containsMatchIn("$subject $plainSnippet") ||
+        if (SmsParser.isIgnorable("$decodedSubject $plainSnippet")) return false
+        val hasSenderSignal = bankDomainOrSenderSignals.any { it in decodedFrom.lowercase() }
+        val hasTxnVerb = transactionVerbRegex.containsMatchIn("$decodedSubject $plainSnippet")
+        val hasMoneyOrBank = amountRegex.containsMatchIn("$decodedSubject $plainSnippet") ||
             listOf("upi", "a/c", "acct", "card", "transaction", "debited", "credited", "spent")
-                .any { it in "$subject $plainSnippet".lowercase() }
-        return (hasSenderSignal && hasMoneyOrBank) || (hasTxnVerb && amountRegex.containsMatchIn("$subject $plainSnippet"))
+                .any { it in "$decodedSubject $plainSnippet".lowercase() }
+        return (hasSenderSignal && hasMoneyOrBank) || (hasTxnVerb && amountRegex.containsMatchIn("$decodedSubject $plainSnippet"))
     }
 
     /** Runs Trace's full SMS parser + foreign-currency/review logic over extracted email text. */
     fun classifyEmail(from: String, subject: String, rawBody: String, timestampMillis: Long): SmsOutcome {
+        val decodedFrom = decodeRfc2047(from)
+        val decodedSubject = decodeRfc2047(subject)
         val plain = extractPlainText(rawBody)
-        if (!looksLikeFinancialAlert(from, subject, plain)) return SmsOutcome.Ignored
-        val full = "$subject. $plain".replace("\n", " ").replace(Regex("\\s+"), " ").take(1200)
+        if (!looksLikeFinancialAlert(decodedFrom, decodedSubject, plain)) return SmsOutcome.Ignored
+        val full = "$decodedSubject. $plain".replace("\n", " ").replace(Regex("\\s+"), " ").take(1200)
         if (SmsParser.isIgnorable(full)) return SmsOutcome.Ignored
         val parsed = SmsParser.parse(full)
         if (parsed != null) return SmsOutcome.Parsed(parsed)

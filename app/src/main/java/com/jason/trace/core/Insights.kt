@@ -43,23 +43,34 @@ object Insights {
             .take(limit)
     }
 
-    /** Net spend change vs previous month, percent. Null if no base. */
+    /** Net spend change vs previous month, percent. Null if no base.
+     *  When [asOfDay] is provided, compares both months through that
+     *  day-of-month so mid-month comparisons stay fair. */
     fun monthOverMonthPercent(
         transactions: List<TxSnapshot>,
         year: Int,
-        month: Int
+        month: Int,
+        asOfDay: Int? = null
     ): Double? {
         val cal = Calendar.getInstance()
         cal.set(year, month - 1, 1)
         cal.add(Calendar.MONTH, -1)
         val prevYear = cal.get(Calendar.YEAR)
         val prevMonth = cal.get(Calendar.MONTH) + 1
-        val current = transactions.filter { inMonth(it, year, month) }
-            .sumOf { it.spendContributionPaise }
-        val previous = transactions.filter { inMonth(it, prevYear, prevMonth) }
-            .sumOf { it.spendContributionPaise }
+        val current = transactions.filter {
+            inMonth(it, year, month) && (asOfDay == null || dayOfMonth(it.timestampMillis) <= asOfDay)
+        }.sumOf { it.spendContributionPaise }
+        val previous = transactions.filter {
+            inMonth(it, prevYear, prevMonth) && (asOfDay == null || dayOfMonth(it.timestampMillis) <= asOfDay)
+        }.sumOf { it.spendContributionPaise }
         if (previous <= 0) return null
         return (current - previous) * 100.0 / previous
+    }
+
+    private fun dayOfMonth(millis: Long): Int {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = millis
+        return cal.get(Calendar.DAY_OF_MONTH)
     }
 
     /**

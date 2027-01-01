@@ -22,9 +22,13 @@ class PaymentNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!NotificationParser.isPaymentApp(sbn.packageName) &&
-            !NotificationParser.isEmailApp(sbn.packageName)
-        ) return
+        val isPayment = NotificationParser.isPaymentApp(sbn.packageName)
+        val isEmail = NotificationParser.isEmailApp(sbn.packageName)
+        if (!isPayment && !isEmail) return
+        // Avoid opening SQLCipher on personal email notifications unless
+        // Mail app notifications are explicitly opted in.
+        if (isEmail && !isEmailOptedInFast()) return
+
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)
             ?.toString().orEmpty()
@@ -32,15 +36,42 @@ class PaymentNotificationListener : NotificationListenerService() {
             ?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)
                 ?.toString().orEmpty()
-        if (title.isBlank() && text.isBlank()) return
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .orEmpty()
+        if (title.isBlank() && text.isBlank() && lines.isEmpty()) return
 
         val repository = TraceRepository(
             TraceDatabase.create(applicationContext).dao(), applicationContext
         )
         scope.launch {
-            repository.ingestNotification(
-                sbn.packageName, title, text, sbn.postTime
-            )
+            if (lines.size > 1) {
+                for (line in lines) {
+                    repository.ingestNotification(
+                        sbn.packageName, title, line, sbn.postTime
+                    )
+                }
+            } else {
+                val resolvedText = text.ifBlank { lines.firstOrNull().orEmpty() }
+                repository.ingestNotification(
+                    sbn.packageName, title, resolvedText, sbn.postTime
+                )
+            }
         }
+    }
+
+    private fun isEmailOptedInFast(): Boolean {
+        val prefs = applicationContext.getSharedPreferences(
+            PREFS_FAST_FLAGS, android.content.Context.MODE_PRIVATE
+        )
+        // Only short-circuit once the flag has been explicitly cached; on first run after
+        // upgrade, let ingestNotification query DB once and populate the cache.
+        if (!prefs.contains(KEY_EMAIL_NOTIF_CACHED)) return true
+        return prefs.getBoolean(KEY_EMAIL_NOTIF_CACHED, false)
+    }
+
+    companion object {
+        const val PREFS_FAST_FLAGS = "trace_fast_flags"
+        const val KEY_EMAIL_NOTIF_CACHED = "email_notif_enabled"
     }
 }

@@ -32,7 +32,8 @@ object ImapSyncClient {
     data class SyncResult(
         val emails: List<FetchedEmail>,
         val maxUidSeen: Long,
-        val error: String? = null
+        val error: String? = null,
+        val uidValidity: Long = 0L
     )
 
     fun testConnection(account: ImapAccount): Result<Int> {
@@ -55,10 +56,17 @@ object ImapSyncClient {
         return try {
             withSocket(account) { reader, writer ->
                 login(writer, reader, account)
-                command(writer, reader, "A002", "SELECT INBOX")
+                val (_, selectLines) = command(writer, reader, "A002", "SELECT INBOX")
+                val serverUidValidity = selectLines.firstNotNullOfOrNull { line ->
+                    Regex("""\[UIDVALIDITY\s+(\d+)]""", RegexOption.IGNORE_CASE)
+                        .find(line)?.groupValues?.get(1)?.toLongOrNull()
+                } ?: account.uidValidity
+                val uidReset = account.uidValidity != 0L && serverUidValidity != 0L &&
+                    account.uidValidity != serverUidValidity
+                val baseLastUid = if (uidReset) 0L else account.lastUid
 
-                val searchCmd = if (account.lastUid > 0L) {
-                    "UID SEARCH UID ${account.lastUid + 1}:*"
+                val searchCmd = if (baseLastUid > 0L) {
+                    "UID SEARCH UID ${baseLastUid + 1}:*"
                 } else {
                     val cal = Calendar.getInstance().apply {
                         add(Calendar.DAY_OF_YEAR, -lookbackDays)
@@ -71,23 +79,23 @@ object ImapSyncClient {
                     .filter { it.startsWith("* SEARCH", ignoreCase = true) }
                     .flatMap { it.substringAfter("SEARCH").trim().split(Regex("\\s+")) }
                     .mapNotNull { it.toLongOrNull() }
-                    .filter { it > account.lastUid }
+                    .filter { it > baseLastUid }
                     .sorted()
                     .takeLast(80)
 
                 if (uids.isEmpty()) {
                     runCatching { command(writer, reader, "A004", "LOGOUT") }
-                    return@withSocket SyncResult(emptyList(), account.lastUid)
+                    return@withSocket SyncResult(emptyList(), baseLastUid, uidValidity = serverUidValidity)
                 }
 
                 val collected = mutableListOf<FetchedEmail>()
-                var maxUid = account.lastUid
+                var maxUid = baseLastUid
                 val uidList = uids.joinToString(",")
                 val (_, fetchLines) = command(
                     writer,
                     reader,
                     "A004",
-                    "UID FETCH $uidList (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)] BODY.PEEK[TEXT]<0.16384>)"
+                    "UID FETCH $uidList (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.131072>)"
                 )
 
                 var curUid = 0L
@@ -100,10 +108,22 @@ object ImapSyncClient {
                 fun flushCurrent() {
                     if (curUid > 0L) {
                         if (curUid > maxUid) maxUid = curUid
-                        val from = extractHeader(curHeader, "From")
-                        val subject = extractHeader(curHeader, "Subject")
-                        if (EmailAlertParser.looksLikeFinancialAlert(from, subject, EmailAlertParser.extractPlainText(curBody))) {
-                            collected += FetchedEmail(curUid, from, subject, curBody, curDate)
+                        val from = EmailAlertParser.decodeRfc2047(extractHeader(curHeader, "From"))
+                        val subject = EmailAlertParser.decodeRfc2047(extractHeader(curHeader, "Subject"))
+                        val ct = extractHeader(curHeader, "Content-Type")
+                        val cte = extractHeader(curHeader, "Content-Transfer-Encoding")
+                        val mimeReadyBody = buildString {
+                            if (ct.isNotBlank() && !curBody.contains("Content-Type:", ignoreCase = true)) {
+                                append("Content-Type: ").append(ct).append('\n')
+                            }
+                            if (cte.isNotBlank() && !curBody.contains("Content-Transfer-Encoding:", ignoreCase = true)) {
+                                append("Content-Transfer-Encoding: ").append(cte).append('\n')
+                            }
+                            if (isNotEmpty()) append('\n')
+                            append(curBody)
+                        }
+                        if (EmailAlertParser.looksLikeFinancialAlert(from, subject, EmailAlertParser.extractPlainText(mimeReadyBody))) {
+                            collected += FetchedEmail(curUid, from, subject, mimeReadyBody, curDate)
                         }
                     }
                     curUid = 0L
@@ -154,10 +174,10 @@ object ImapSyncClient {
                 flushCurrent()
 
                 runCatching { command(writer, reader, "A005", "LOGOUT") }
-                SyncResult(collected, maxUid)
+                SyncResult(collected, maxUid, uidValidity = serverUidValidity)
             }
         } catch (e: Exception) {
-            SyncResult(emptyList(), account.lastUid, e.message ?: "IMAP sync failed")
+            SyncResult(emptyList(), account.lastUid, e.message ?: "IMAP sync failed", account.uidValidity)
         }
     }
 

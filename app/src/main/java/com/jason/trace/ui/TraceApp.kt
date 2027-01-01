@@ -113,6 +113,7 @@ import com.jason.trace.core.Insights
 import com.jason.trace.core.Money
 import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
+import com.jason.trace.core.SmsParser
 import com.jason.trace.core.TransactionFilter
 import com.jason.trace.core.TxSnapshot
 import com.jason.trace.data.TraceDatabase
@@ -146,6 +147,22 @@ private fun TransactionEntity.toSnapshot() = TxSnapshot(
     source = source,
     mode = mode
 )
+
+internal suspend fun copyImageToAppStorage(
+    context: android.content.Context,
+    uri: Uri,
+    subDir: String,
+    prefix: String
+): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val dir = java.io.File(context.filesDir, subDir).apply { mkdirs() }
+        val dest = java.io.File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { out -> input.copyTo(out) }
+        } ?: return@withContext null
+        Uri.fromFile(dest).toString()
+    }.getOrNull()
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -567,9 +584,7 @@ fun TraceApp(repository: TraceRepository) {
                             Screen.ADD -> AddEditScreen(
                                 repository = repository,
                                 existing = editing,
-                                prefillNote = reviewPrefill?.let {
-                                    "From SMS (${it.sender}): ${it.body.take(150)}"
-                                } ?: "",
+                                reviewPrefill = reviewPrefill,
                                 onSaved = reviewPrefill?.let { item ->
                                     {
                                         scope.launch { repository.markUnparsedAdded(item.id) }
@@ -911,6 +926,16 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SectionLabel("Transactions")
+                val hasOlderMonths = remember(snapshots) {
+                    val curY = now.get(Calendar.YEAR)
+                    val curM = now.get(Calendar.MONTH)
+                    snapshots.any { tx ->
+                        Calendar.getInstance().run {
+                            timeInMillis = tx.timestampMillis
+                            get(Calendar.YEAR) != curY || get(Calendar.MONTH) != curM
+                        }
+                    }
+                }
                 if (isFiltering) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -924,6 +949,13 @@ private fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
+                } else if (hasOlderMonths) {
+                    Text(
+                        "All months (${transactions.size})",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1746,11 +1778,12 @@ private fun SummaryScreen(repository: TraceRepository) {
                 targetMonth
             )
         }
-        val momPercent = remember(snapshots, targetYear, targetMonth) {
+        val momPercent = remember(snapshots, targetYear, targetMonth, monthOffset) {
             Insights.monthOverMonthPercent(
                 snapshots,
                 targetYear,
-                targetMonth
+                targetMonth,
+                asOfDay = if (monthOffset == 0) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else null
             )
         }
         val recurring = remember(snapshots) { Insights.recurring(snapshots) }
@@ -1940,7 +1973,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 private fun AddEditScreen(
     repository: TraceRepository,
     existing: TransactionEntity?,
-    prefillNote: String = "",
+    reviewPrefill: UnparsedSmsEntity? = null,
     onSaved: (() -> Unit)? = null,
     onDeleted: ((TransactionEntity) -> Unit)? = null,
     onDone: () -> Unit
@@ -1948,27 +1981,65 @@ private fun AddEditScreen(
     val scope = rememberCoroutineScope()
     val customCategories by repository.customCategories.collectAsState(initial = emptyList())
 
-    var amountText by remember(existing?.id) {
-        mutableStateOf(existing?.let { Money.paiseToEditableText(it.amountPaise) } ?: "")
+    val reviewParsed = remember(reviewPrefill?.id) {
+        reviewPrefill?.let { SmsParser.parse(it.body) }
     }
-    var merchant by remember(existing?.id) { mutableStateOf(existing?.merchant ?: "") }
-    var category by remember(existing?.id) {
-        mutableStateOf(existing?.category ?: Categories.UNCATEGORISED)
+    val initialAmountText = remember(existing?.id, reviewPrefill?.id) {
+        existing?.let { Money.paiseToEditableText(it.amountPaise) }
+            ?: reviewParsed?.amountPaise?.let { Money.paiseToEditableText(it) }
+            ?: reviewPrefill?.let { item ->
+                val stripped = SmsParser.stripBalanceTail(item.body)
+                val match = Regex("""(?:₹|Rs\.?|INR)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+                    .find(stripped)?.groupValues?.get(1)
+                match?.let { Money.parseRupeesToPaise(it)?.let { p -> Money.paiseToEditableText(p) } }
+            } ?: ""
     }
-    var categoryTouched by remember(existing?.id) { mutableStateOf(existing != null) }
-    var direction by remember(existing?.id) {
-        mutableStateOf(existing?.let { Direction.fromName(it.direction) } ?: Direction.DEBIT)
+    val initialMerchant = remember(existing?.id, reviewPrefill?.id) {
+        existing?.merchant
+            ?: reviewParsed?.merchant
+            ?: reviewPrefill?.let { Categories.merchantInText(it.body) }
+            ?: ""
     }
-    var note by remember(existing?.id, prefillNote) {
-        mutableStateOf(existing?.note ?: prefillNote)
+    val initialCategory = remember(existing?.id, reviewPrefill?.id) {
+        existing?.category
+            ?: reviewPrefill?.let { Categories.categoriseFromText(initialMerchant, it.body) }
+            ?: Categories.UNCATEGORISED
     }
+    val initialDirection = remember(existing?.id, reviewPrefill?.id) {
+        existing?.let { Direction.fromName(it.direction) }
+            ?: reviewParsed?.direction
+            ?: reviewPrefill?.let { item ->
+                val lower = item.body.lowercase()
+                when {
+                    "refund" in lower -> Direction.REFUND
+                    "credited" in lower || "received" in lower -> Direction.CREDIT
+                    else -> Direction.DEBIT
+                }
+            } ?: Direction.DEBIT
+    }
+    val initialNote = remember(existing?.id, reviewPrefill?.id) {
+        existing?.note
+            ?: reviewPrefill?.let { "From alert (${it.sender}): ${it.body.take(150)}" }
+            ?: ""
+    }
+
+    var amountText by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialAmountText) }
+    var merchant by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialMerchant) }
+    var category by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialCategory) }
+    var categoryTouched by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(existing != null) }
+    var applyCategoryToPast by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(false) }
+    var direction by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialDirection) }
+    var note by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialNote) }
     var error by remember { mutableStateOf<String?>(null) }
     var newCustomCategory by remember { mutableStateOf("") }
+    var managingCategories by remember { mutableStateOf(false) }
+    var renamingCategory by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
-    var timestampMillis by remember(existing?.id) {
-        mutableStateOf(existing?.timestampMillis ?: System.currentTimeMillis())
+    var timestampMillis by remember(existing?.id, reviewPrefill?.id) {
+        mutableStateOf(existing?.timestampMillis ?: reviewPrefill?.timestampMillis ?: System.currentTimeMillis())
     }
-    var receiptUri by remember(existing?.id) {
+    var receiptUri by remember(existing?.id, reviewPrefill?.id) {
         mutableStateOf(existing?.receiptUri ?: "")
     }
     val context = LocalContext.current
@@ -1976,12 +2047,19 @@ private fun AddEditScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+            scope.launch {
+                val copied = copyImageToAppStorage(context, uri, "receipts", "rcpt")
+                if (copied != null) {
+                    receiptUri = copied
+                } else {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    receiptUri = uri.toString()
+                }
             }
-            receiptUri = uri.toString()
         }
     }
     val receiptBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
@@ -2220,7 +2298,18 @@ private fun AddEditScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SectionLabel("Category")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Category")
+                    if (customCategories.isNotEmpty()) {
+                        TextButton(onClick = { managingCategories = !managingCategories }) {
+                            Text(if (managingCategories) "Done" else "Manage custom")
+                        }
+                    }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -2236,35 +2325,72 @@ private fun AddEditScreen(
                         }
                     }
                 }
-                if (customCategories.size < Categories.MAX_FREE_CUSTOM) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PixelTonalTextField(
-                            value = newCustomCategory,
-                            onValueChange = { newCustomCategory = it },
-                            placeholder = "New custom category",
-                            modifier = Modifier.weight(1f)
-                        )
-                        ExpressiveTonalPillButton(
-                            onClick = {
-                                val name = newCustomCategory.trim()
-                                if (name.isNotEmpty() && name !in allCategories) {
-                                    scope.launch { repository.addCustomCategory(name) }
-                                    category = name
-                                    categoryTouched = true
-                                    newCustomCategory = ""
+                if (managingCategories && customCategories.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        customCategories.forEach { custom ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(custom.name, fontWeight = FontWeight.SemiBold)
+                                Row {
+                                    TextButton(onClick = {
+                                        renamingCategory = custom.name
+                                        renameText = custom.name
+                                    }) { Text("Rename") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            repository.deleteCustomCategory(custom.name)
+                                            if (category == custom.name) category = Categories.UNCATEGORISED
+                                        }
+                                    }) {
+                                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
-                        ) { Text("Add") }
+                        }
                     }
-                    Text(
-                        "Free plan: up to ${Categories.MAX_FREE_CUSTOM} custom categories " +
-                            "(${customCategories.size} used).",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PixelTonalTextField(
+                        value = newCustomCategory,
+                        onValueChange = { newCustomCategory = it },
+                        placeholder = "New custom category",
+                        modifier = Modifier.weight(1f)
                     )
+                    ExpressiveTonalPillButton(
+                        onClick = {
+                            val name = newCustomCategory.trim()
+                            if (name.isNotEmpty() && name !in allCategories) {
+                                scope.launch { repository.addCustomCategory(name) }
+                                category = name
+                                categoryTouched = true
+                                newCustomCategory = ""
+                            }
+                        }
+                    ) { Text("Add") }
+                }
+                if (merchant.isNotBlank() && category != Categories.UNCATEGORISED) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Apply \"$category\" to all past ${merchant.trim()} txns",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        PixelSwitch(
+                            checked = applyCategoryToPast,
+                            onCheckedChange = { applyCategoryToPast = it }
+                        )
+                    }
                 }
             }
         }
@@ -2389,7 +2515,11 @@ private fun AddEditScreen(
                             )
                         )
                     }
-                    repository.rememberMerchantCategory(normalisedMerchant, category)
+                    repository.rememberMerchantCategory(
+                        normalisedMerchant,
+                        category,
+                        applyToExisting = applyCategoryToPast
+                    )
                     onSaved?.invoke()
                     onDone()
                 }
@@ -2449,6 +2579,42 @@ private fun AddEditScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+
+    if (renamingCategory != null) {
+        val oldName = renamingCategory!!
+        PixelBottomSheet(
+            onDismissRequest = { renamingCategory = null },
+            title = "Rename category",
+            subtitle = "Updates all existing transactions tagged \"$oldName\"."
+        ) {
+            PixelTonalTextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                placeholder = "Category name",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { renamingCategory = null }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        val next = renameText.trim()
+                        renamingCategory = null
+                        if (next.isNotEmpty() && next != oldName) {
+                            scope.launch {
+                                repository.renameCustomCategory(oldName, next)
+                                if (category == oldName) category = next
+                            }
+                        }
+                    }
+                ) { Text("Save") }
+            }
+        }
     }
 
     if (confirmDelete && existing != null) {

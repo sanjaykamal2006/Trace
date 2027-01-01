@@ -9,7 +9,7 @@ package com.jason.trace.core
 object Categories {
 
     const val UNCATEGORISED = "Uncategorised"
-    const val MAX_FREE_CUSTOM = 3
+    const val MAX_FREE_CUSTOM = Int.MAX_VALUE
 
     /** V1 categories from the spec, kept small on purpose. */
     val builtIn: List<String> = listOf(
