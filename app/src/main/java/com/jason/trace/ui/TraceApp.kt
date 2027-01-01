@@ -1263,7 +1263,7 @@ private fun HomeScreen(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            "Try logging ₹250 at Swiggy, or turn on auto-tracking to import your bank & UPI alerts.",
+                            "Log an expense manually or turn on auto-tracking to import your bank & UPI alerts.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center
@@ -1284,7 +1284,7 @@ private fun HomeScreen(
                         }
                         if (!autoTrackingEnabled) {
                             TextButton(onClick = onOpenGuide) {
-                                Text("How trace works")
+                                Text("How Trace works")
                             }
                         }
                     }
@@ -1823,7 +1823,7 @@ internal fun BudgetDialog(
     onSave: (Long) -> Unit,
     title: String = "Monthly budget",
     subtitle: String = "Set 0 to clear your monthly budget.",
-    placeholder: String = "Budget in ₹ (e.g. 10000)"
+    placeholder: String = "Monthly limit in ₹"
 ) {
     var text by remember {
         mutableStateOf(currentPaise?.let { Money.paiseToEditableText(it) } ?: "")
@@ -2431,7 +2431,7 @@ private fun SummaryScreen(
             },
             title = "$cat budget",
             subtitle = "Set a monthly spending cap for $cat (0 to clear).",
-            placeholder = "Budget in ₹ (e.g. 3000)"
+            placeholder = "Category limit in ₹"
         )
     }
 }
@@ -2770,7 +2770,7 @@ private fun AddEditScreen(
                     )
                 }
                 Text(
-                    "Merchant / who (e.g. Swiggy)",
+                    "Paid to / received from",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2781,7 +2781,7 @@ private fun AddEditScreen(
                         merchant = it
                         if (!categoryTouched) category = Categories.categorise(it)
                     },
-                    placeholder = "Swiggy, Uber, Rahul…",
+                    placeholder = "Store, service, or person",
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (existing == null) {
@@ -2936,7 +2936,7 @@ private fun AddEditScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Apply \"$category\" to all past ${merchant.trim()} txns",
+                            "Apply \"$category\" to all past ${merchant.trim()} transactions",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)

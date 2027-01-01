@@ -213,9 +213,9 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val highlights = listOf(
-                                Triple(TraceIconKind.SMS, "Auto-capture everywhere", "Parses bank & UPI SMS (90 days), GPay/PhonePe notifications, and sub-₹500 email alerts via IMAP."),
+                                Triple(TraceIconKind.SMS, "Auto-capture everywhere", "Reads bank & UPI SMS (90 days), payment app alerts, and under-₹500 bank emails."),
                                 Triple(TraceIconKind.UPLOAD_FILE, "Statements, splits & budgets", "Imports password-protected PDF, Excel & CSV; splits bills with friends; tracks 1st-to-month-end budgets."),
-                                Triple(TraceIconKind.LOCK, "Private offline SQLCipher vault", "No account, no cloud, zero ads. Protected by biometric lock, Recents privacy & encrypted .tracebackup.")
+                                Triple(TraceIconKind.LOCK, "Private offline vault", "No account, no cloud, zero ads. Protected by biometric lock, screen privacy & encrypted backups.")
                             )
                             highlights.forEachIndexed { idx, (ic, title, desc) ->
                                 Surface(
@@ -289,7 +289,7 @@ fun OnboardingScreen(
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
-                                                    "Sideloaded APK? Android locks SMS behind Restricted Settings.",
+                                                    "Not showing up? Android locks SMS behind Restricted Settings.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -409,7 +409,7 @@ fun OnboardingScreen(
                             style = MaterialTheme.typography.headlineLarge
                         )
                         Text(
-                            "Every month runs from the 1st to month-end (e.g. Jan 1–31, Dec 1–31, Nov 1–30). When you import 90 days of SMS, you can switch between all imported months cleanly on Home.",
+                            "Budgets run from the 1st to month-end. If you import SMS history, you can switch between past months cleanly from Home.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -460,7 +460,7 @@ fun OnboardingScreen(
                                         customBudgetText = it
                                         if (it.isNotBlank()) selectedBudgetPreset = null
                                     },
-                                    placeholder = "Or type custom ₹ (e.g. 15000)",
+                                    placeholder = "Or enter a custom limit in ₹",
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -474,8 +474,8 @@ fun OnboardingScreen(
                             Box(Modifier.padding(16.dp)) {
                                 PixelPrefRow(
                                     icon = TraceIconKind.SHIELD,
-                                    title = "Local SQLCipher encryption",
-                                    subtitle = "Internet is used only if you added an IMAP inbox. You can replay this guide anytime from Profile."
+                                    title = "Device-only encryption",
+                                    subtitle = "Your ledger stays encrypted on your phone. Internet is used only if you connect an email inbox."
                                 )
                             }
                         }

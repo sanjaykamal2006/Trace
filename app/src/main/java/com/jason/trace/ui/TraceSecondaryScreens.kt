@@ -284,7 +284,7 @@ internal fun RestrictedSettingsSheet(
     PixelBottomSheet(
         onDismissRequest = onDismiss,
         title = "Allow restricted settings",
-        subtitle = "Android locks $featureName for sideloaded APKs installed outside Play Store until unlocked once."
+        subtitle = "Android locks $featureName for apps installed outside Google Play until allowed once."
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -580,15 +580,15 @@ internal fun AboutScreen(
         val captureSummary = buildString {
             append(if (autoTrackingEnabled == true) "SMS On" else "SMS Off")
             append(" · ")
-            append(if (listenerOn) "Notifs On" else "Notifs Off")
-            if (imapAccounts.isNotEmpty()) append(" · ${imapAccounts.size} inbox")
+            append(if (listenerOn) "Notifications On" else "Notifications Off")
+            if (imapAccounts.isNotEmpty()) append(" · ${imapAccounts.size} email")
         }
         val dataSummary = buildString {
-            append("PDF, Excel & CSV · ${transactions.size} txns")
+            append("PDF, Excel & CSV · ${transactions.size} entries")
             if (autoBackupOn) append(" · Auto snapshot on")
         }
         val securitySummary =
-            "Alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
+            "Budget alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
@@ -868,8 +868,8 @@ internal fun AboutScreen(
             Box(Modifier.padding(16.dp)) {
                 PixelPrefRow(
                     icon = TraceIconKind.SHIELD,
-                    title = "Privacy policy & local-first vault",
-                    subtitle = "SQLCipher encrypted DB · 0 analytics · Tap to view permissions & data rules",
+                    title = "Privacy policy & local vault",
+                    subtitle = "Encrypted on-device · 0 analytics · Tap to view permissions & data rules",
                     trailing = {
                         TraceVectorIcon(
                             kind = TraceIconKind.CHEVRON_RIGHT,
@@ -905,7 +905,7 @@ internal fun AboutScreen(
                     ) {
                         SectionLabel("What stays on your phone")
                         Text(
-                            "Every transaction, budget, category rule, split, and receipt copy lives inside an on-device SQLCipher database locked with Android Keystore. Cloud backup is disabled and Trace has zero ads, analytics, or developer servers.",
+                            "Every transaction, budget, category rule, split, and receipt copy stays inside an encrypted database on your phone locked with Android Keystore. Cloud backup is disabled and Trace has zero ads, analytics, or developer servers.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1112,7 +1112,7 @@ internal fun AboutScreen(
                         PixelPrefRow(
                             icon = TraceIconKind.MAIL,
                             title = "Email bank sync (IMAP)",
-                            subtitle = if (imapAccounts.isEmpty()) "0 inboxes · Catches under-₹500 alerts when SMS/notifs miss"
+                            subtitle = if (imapAccounts.isEmpty()) "0 inboxes · Catch under-₹500 email alerts"
                             else "${imapAccounts.size} inbox(es) configured",
                             trailing = {
                                 TraceVectorIcon(
@@ -1236,7 +1236,7 @@ internal fun AboutScreen(
                         PixelPrefRow(
                             icon = TraceIconKind.RESTORE,
                             title = "Restore from .tracebackup file",
-                            subtitle = "Decrypt and replace local SQLCipher database"
+                            subtitle = "Decrypt and restore local encrypted database"
                         )
                     }
                 }
@@ -1557,7 +1557,7 @@ internal fun AboutScreen(
         PixelBottomSheet(
             onDismissRequest = { confirmClear = false },
             title = "Delete all transactions?",
-            subtitle = "This clears your encrypted SQLCipher ledger on this phone. There is no undo."
+            subtitle = "This clears your encrypted expense ledger on this phone. There is no undo."
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1995,7 +1995,7 @@ internal fun SplitsScreen(
                                 .takeUnless { cat -> cat == Categories.UNCATEGORISED } ?: "Food"
                         }
                     },
-                    placeholder = "What was it? (e.g. Dinner)",
+                    placeholder = "Description (e.g. Dinner, Trip)",
                     modifier = Modifier.fillMaxWidth()
                 )
                 PixelTonalTextField(
@@ -2010,7 +2010,7 @@ internal fun SplitsScreen(
                 PixelTonalTextField(
                     value = peopleText,
                     onValueChange = { peopleText = it },
-                    placeholder = "People, comma separated (Rahul, Priya)",
+                    placeholder = "Friends' names, comma separated",
                     modifier = Modifier.fillMaxWidth()
                 )
                 ExpressiveSegmentedRow(
@@ -2023,7 +2023,7 @@ internal fun SplitsScreen(
                     PixelTonalTextField(
                         value = customText,
                         onValueChange = { customText = it },
-                        placeholder = "Their amounts ₹, comma separated (400, 250)",
+                        placeholder = "Their shares in ₹, comma separated",
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2336,7 +2336,7 @@ private fun ProfileCard(repository: TraceRepository) {
             PixelTonalTextField(
                 value = bioText,
                 onValueChange = { bioText = it },
-                placeholder = "Offline-first ₹ tracker",
+                placeholder = "Personal expense tracker",
                 singleLine = false,
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
