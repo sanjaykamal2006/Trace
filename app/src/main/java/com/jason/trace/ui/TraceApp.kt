@@ -1412,7 +1412,7 @@ private fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    "$count txn${if (count == 1) "" else "s"}",
+                                    "$count entr${if (count == 1) "y" else "ies"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
                                     else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1501,7 +1501,7 @@ private fun HomeOverviewCard(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        "$transactionCount txn${if (transactionCount == 1) "" else "s"}",
+                        "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

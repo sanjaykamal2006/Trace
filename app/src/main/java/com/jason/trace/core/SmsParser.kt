@@ -103,9 +103,9 @@ object SmsParser {
         """(?:\s+on\s|\s+via\s|\s+from\s|\s+thru\s|\s+using\s|\s+(?:RRN|UTR)\b|@|;|\s+Ref(?:erence)?(?:\s*No\.?)?\s+[0-9]|\.|,|\r?\n|${'$'})"""
 
     // Gap between a direction verb and the merchant: any characters
-    // except a sentence-ending ".", but a "." followed by a digit is
-    // a decimal point ("Rs 1,299.00"), not a sentence end.
-    private const val GAP = """(?:[^.]|\.(?=\d))*?"""
+    // except a sentence-ending ".", while allowing decimal points
+    // ("Rs 1,299.00", "Rs. 599") and "No." ("A/c No. XX1234").
+    private const val GAP = """(?:[^.]|\.(?=\s*\d)|(?i:(?<=\bNo)|(?<=\bRs))\.)*?"""
 
     // Ordered: most specific merchant patterns first.
     private val merchantRegexes = listOf(
@@ -143,11 +143,10 @@ object SmsParser {
         Regex("""to VPA\s+([A-Za-z0-9._-]+)@""", RegexOption.IGNORE_CASE),
         // Yes Bank card: "Card X3349 @UPI_MOHAMMED AKRAM 23-08-2025 ..."
         Regex("""@UPI_([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+\d|\.|,|$)""", RegexOption.IGNORE_CASE),
-        // "paid to SWIGGY" / "sent to Rahul Sharma" / "trf to AMAZON"
-        Regex("""(?:paid|sent|transferred|trf)\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)$MERCHANT_END""", RegexOption.IGNORE_CASE),
-        // "debited ... to SWIGGY" / "Sent ... To SWIGGY" (HDFC) /
-        // "towards NETFLIX" / "debited ... to ABHISHEK PANWA thru UPI"
-        Regex("""(?:debited|sent|spent|purchase)$GAP\b(?:to|towards|at)\s+([A-Za-z0-9 &.'*-]{2,40}?)$MERCHANT_END""", RegexOption.IGNORE_CASE),
+        // "paid to SWIGGY" / "sent to someone" / "trf to AMAZON"
+        Regex("""(?:paid|sent|transferred|trf)\s+to\s+([A-Za-z0-9 &.'*-]{2,60}?)$MERCHANT_END""", RegexOption.IGNORE_CASE),
+        // "debited ... to SWIGGY" / "paid Rs.599 from slice a/c XX0111 to ZEE ENTERTAINMENT ENTERPRISES"
+        Regex("""(?:debited|paid|sent|spent|purchase|transferred|deducted)$GAP\b(?:to|towards|at)\s+([A-Za-z0-9 &.'*-]{2,60}?)$MERCHANT_END""", RegexOption.IGNORE_CASE),
         // "at AMAZON on 12-Dec" (card spends)
         Regex("""\bat\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+thru\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // Two-sided messages: "...; Dominos Pizza credited."
@@ -332,7 +331,30 @@ object SmsParser {
             compact.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } &&
             compact.any { it.isDigit() }
         ) return true
+        // 20+ char unbroken alphanumeric tokens containing digits (e.g. UMN / mandate refs)
+        if (compact.length >= 20 &&
+            compact.all { it.isLetterOrDigit() } &&
+            compact.any { it.isDigit() } &&
+            compact.any { it.isLetter() }
+        ) return true
         return false
+    }
+
+    private val junkMerchants = listOf(
+        "your account", "account", "bank", "upi", "ref",
+        "upi payment", "payment", "upi transaction", "transaction",
+        // Currency words & boilerplate words are never merchants.
+        "rs", "inr", "amount", "balance", "available balance",
+        "help", "support", "assistance", "queries", "any queries",
+        "details", "more details", "information", "info",
+        "customer care", "confirmation", "reference",
+        "transaction details", "your reference", "us"
+    )
+
+    fun isJunkMerchant(raw: String?): Boolean {
+        val cleaned = raw?.trim().orEmpty()
+        if (cleaned.isEmpty()) return false
+        return junkMerchants.any { cleaned.equals(it, ignoreCase = true) }
     }
 
     private fun cleanMerchant(raw: String): String? {
@@ -351,14 +373,7 @@ object SmsParser {
             lower.contains("donotreply") ||
             (lower == "wallet" || lower.endsWith(" wallet") && lower.contains("paytm")) || lower.startsWith("your ")
         ) return null
-        val junk = listOf(
-            "your account", "account", "bank", "upi", "ref",
-            "upi payment", "payment", "upi transaction", "transaction",
-            // A merchant literally called "Rs" appeared on Jason's
-            // phone — currency words are never merchants.
-            "rs", "inr", "amount", "balance", "available balance"
-        )
-        if (junk.any { cleaned.equals(it, ignoreCase = true) }) return null
+        if (isJunkMerchant(cleaned)) return null
         return cleaned
     }
 }

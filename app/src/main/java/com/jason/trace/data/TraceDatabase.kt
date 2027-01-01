@@ -835,8 +835,9 @@ class TraceRepository(
             } else null
 
             val opaqueMerchant = SmsParser.looksLikeOpaqueId(tx.merchant)
-            if ((tx.merchant == "(unknown)" || opaqueMerchant) && tx.sourceBody.isNotBlank()) {
-                val m = reparsed?.merchant?.takeIf { !SmsParser.looksLikeOpaqueId(it) }
+            val junkMerchant = SmsParser.isJunkMerchant(tx.merchant)
+            if ((tx.merchant == "(unknown)" || opaqueMerchant || junkMerchant) && tx.sourceBody.isNotBlank()) {
+                val m = reparsed?.merchant?.takeIf { !SmsParser.looksLikeOpaqueId(it) && !SmsParser.isJunkMerchant(it) }
                     ?: Categories.merchantInText(tx.sourceBody)
                 if (!m.isNullOrBlank() && m != "(unknown)") {
                     val normalised = Categories.normaliseMerchant(m)
@@ -854,7 +855,7 @@ class TraceRepository(
                     )
                     changed++
                     continue
-                } else if (opaqueMerchant) {
+                } else if (opaqueMerchant || junkMerchant) {
                     dao.updateTransaction(
                         tx.copy(
                             merchant = "(unknown)",

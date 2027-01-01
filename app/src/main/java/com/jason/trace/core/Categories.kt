@@ -226,6 +226,7 @@ object Categories {
         "EMI" to "Recharge & Bills", "BILL PAYMENT" to "Recharge & Bills", "LOAN" to "Recharge & Bills",
         // Entertainment
         "DISNEY" to "Entertainment", "ZEE5" to "Entertainment",
+        "ZEE ENTERTAINMENT" to "Entertainment", "ENTERTAINMENT" to "Entertainment",
         "SONYLIV" to "Entertainment", "APPLE.COM/BILL" to "Entertainment",
         "APPLE STORE" to "Shopping", "FASHION" to "Shopping", "RENT" to "Other", "URBAN LADDER" to "Shopping", "THYROCARE" to "Health", "AUTO RICKSHAW" to "Travel", "JIOSAAVN" to "Entertainment", "SAAVN" to "Entertainment",
         "GOOGLE PLAY" to "Entertainment", "STEAM" to "Entertainment",

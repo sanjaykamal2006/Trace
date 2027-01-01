@@ -523,4 +523,30 @@ class RealWorldSmsParserTest {
             )
         )
     }
+
+    @Test
+    fun `Slice UPI AutoPay extracts merchant across from-account clause and ignores opaque UMN`() {
+        assertEquals(true, SmsSender.isKnownBankOrPaymentSender("VM-SLCBNK-S"))
+        val parsed = SmsParser.parse(
+            "Successfully paid Rs.599 from slice a/c XX0111 to ZEE ENTERTAINMENT ENTERPRISES " +
+                "on 01-Jan-27 via UPI AutoPay. UMN - 01a2cf6d123979078493bdelbf39731a@slc - slice"
+        )
+        assertNotNull(parsed)
+        assertEquals(59900L, parsed!!.amountPaise)
+        assertEquals(Direction.DEBIT, parsed.direction)
+        assertEquals("Zee Entertainment Enterprises", parsed.merchant)
+        assertEquals("0111", parsed.accountLast4)
+        assertEquals("UPI", parsed.mode)
+        assertEquals("Entertainment", Categories.categorise(parsed.merchant))
+    }
+
+    @Test
+    fun `boilerplate Help after for does not become merchant`() {
+        val parsed = SmsParser.parse(
+            "Rs.5.00 debited from A/c XX0111 on 01-Jan-27. For help, contact support."
+        )
+        assertNotNull(parsed)
+        assertEquals(500L, parsed!!.amountPaise)
+        assertNull(parsed.merchant)
+    }
 }
