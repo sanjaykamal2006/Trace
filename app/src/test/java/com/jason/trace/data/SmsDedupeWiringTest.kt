@@ -424,4 +424,59 @@ class SmsDedupeWiringTest {
         assertEquals(0, repo.exportBackupData().transactions.size)
         assertTrue(dao.transactions.isEmpty())
     }
+
+    @Test
+    fun `concurrent or repeated Gmail alerts for Slice credit count once with sender name`() = runBlocking {
+        val (dao, repo) = repository()
+        repo.setEmailNotificationsEnabled(true)
+        val title = "slice Your UPI credit transactions on 01-January-2027"
+        val body = """
+            Hi Sanjay,
+            You have received ₹210 via UPI in your slice bank account xx0111.
+            Avl. Bal. ₹1,197.49
+            Transaction date
+            01-Jan-27
+            From
+            Ms ESAIVANI S
+            RRN
+            736705263885
+            Best,
+            Team slice
+            Digital safety tips
+        """.trimIndent()
+        val first = repo.ingestNotification("com.google.android.gm", title, body, now)
+        val second = repo.ingestNotification("com.google.android.gm", title, body, now + 2_500L)
+        assertTrue(first is IngestResult.Imported)
+        assertTrue(second is IngestResult.Merged)
+        assertEquals(1, dao.visible.size)
+        assertEquals("Ms Esaivani S", dao.visible.first().merchant)
+        assertEquals("736705263885", dao.visible.first().utr)
+    }
+
+    @Test
+    fun `existing unknown duplicate rows cleanup and enrich on upgrade`() = runBlocking {
+        val (dao, repo) = repository()
+        val body = "slice Your UPI credit transactions on 01-January-2027\n" +
+            "You have received ₹210 via UPI in your slice bank account xx0111.\n" +
+            "Avl. Bal. ₹1,197.49\nFrom\nMs ESAIVANI S\nRRN\n736705263885"
+        repo.addTransaction(
+            TransactionEntity(
+                amountPaise = 21000L, merchant = "(unknown)", category = "Transfers",
+                direction = "CREDIT", timestampMillis = now, source = "NOTIFICATION",
+                sourceSender = "com.google.android.gm", sourceBody = body
+            )
+        )
+        repo.addTransaction(
+            TransactionEntity(
+                amountPaise = 21000L, merchant = "(unknown)", category = "Transfers",
+                direction = "CREDIT", timestampMillis = now + 1500L, source = "NOTIFICATION",
+                sourceSender = "com.google.android.gm", sourceBody = body
+            )
+        )
+        repo.cleanupPromoAndActivationRows()
+        repo.cleanupExactDuplicates()
+        assertEquals(1, dao.visible.size)
+        assertEquals("Ms Esaivani S", dao.visible.first().merchant)
+        assertEquals("736705263885", dao.visible.first().utr)
+    }
 }

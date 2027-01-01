@@ -78,7 +78,7 @@ object NotificationParser {
     )
 
     private val utrRegex = Regex(
-        "(?:UPI Ref(?:erence)?(?: No)?|UTR|Ref No)[:\\s]*([0-9]{10,})",
+        "(?:UPI\\s*Ref(?:erence)?(?:\\s*(?:No|ID)\\.?)?|UTR|RRN|Ref(?:\\s*No\\.?)?)[:\\s/]*([A-Z0-9]{8,22})",
         RegexOption.IGNORE_CASE
     )
 
@@ -93,7 +93,7 @@ object NotificationParser {
         allowEmailNotifications: Boolean = false
     ): SmsOutcome {
         if (!isSupportedApp(packageName, allowEmailNotifications)) return SmsOutcome.Ignored
-        val combined = "$title $text".trim()
+        val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n").trim()
         val lower = combined.lowercase()
         if (ignorePhrases.any { it in lower } || SmsParser.isIgnorable(combined)) {
             return SmsOutcome.Ignored
@@ -118,14 +118,16 @@ object NotificationParser {
         allowEmailNotifications: Boolean = false
     ): ParsedSms? {
         if (!isSupportedApp(packageName, allowEmailNotifications)) return null
-        val combined = "$title $text".trim()
+        val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n").trim()
         val lower = combined.lowercase()
         if (ignorePhrases.any { it in lower } || SmsParser.isIgnorable(combined)) return null
         if (isEmailApp(packageName) && bankSignals.none { it in lower }) return null
 
+        val smsParsed = SmsParser.parse(combined)
         val transactionText = SmsParser.stripBalanceTail(combined)
-        val amountMatch = amountRegex.find(transactionText) ?: return null
-        val amountPaise = Money.parseRupeesToPaise(amountMatch.groupValues[1])
+        val amountMatch = amountRegex.find(transactionText)
+        val amountPaise = amountMatch?.groupValues?.get(1)?.let { Money.parseRupeesToPaise(it) }
+            ?: smsParsed?.amountPaise
             ?: return null
 
         var direction = when {
@@ -134,23 +136,26 @@ object NotificationParser {
                 .any { it in lower } -> Direction.CREDIT
             listOf("paid", "sent", "debited", "payment of", "spent", "transferred")
                 .any { it in lower } -> Direction.DEBIT
-            else -> return null
+            else -> smsParsed?.direction ?: return null
         }
         if (direction == Direction.DEBIT && SmsParser.isCreditCardBillPayment(lower)) {
             direction = Direction.SELF_TRANSFER
         }
 
-        val merchant = extractMerchant(combined, direction)
+        val rawMerchant = smsParsed?.merchant?.takeIf { !SmsParser.looksLikeOpaqueId(it) }
+            ?: extractMerchant(combined, direction)
+        val merchant = rawMerchant
             ?.let { Categories.normaliseMerchant(it) }
-            ?.ifBlank { null }
-        val utr = utrRegex.find(combined)?.groupValues?.get(1)
+            ?.takeIf { it.isNotBlank() && !SmsParser.looksLikeOpaqueId(it) }
+        val utr = smsParsed?.utr
+            ?: utrRegex.find(combined)?.groupValues?.get(1)?.uppercase()?.takeIf { c -> c.any { it.isDigit() } }
 
         return ParsedSms(
             amountPaise = amountPaise,
             direction = direction,
             merchant = merchant,
             utr = utr,
-            accountLast4 = null,
+            accountLast4 = smsParsed?.accountLast4,
             mode = PAYMENT_APPS[packageName] ?: EMAIL_APPS[packageName]
         )
     }
@@ -158,17 +163,20 @@ object NotificationParser {
     private fun extractMerchant(text: String, direction: Direction): String? {
         val patterns = when (direction) {
             Direction.CREDIT, Direction.REFUND -> listOf(
-                Regex("from\\s+(.+?)(?:\\.|$|\\s+via\\s|\\s+on\\s)", RegexOption.IGNORE_CASE)
+                Regex("(?im)^From\\s*[:\\-]?\\s*(?:\\r?\\n\\s*|[ \\t]+)(.+?)(?=\\r?\\n|$)", RegexOption.IGNORE_CASE),
+                Regex("from\\s+(.+?)(?:\\.|\\r?\\n|$|\\s+(?:via|on|RRN|UTR)\\b)", RegexOption.IGNORE_CASE)
             )
             else -> listOf(
-                Regex("to\\s+(.+?)(?:\\.|$|\\s+via\\s|\\s+on\\s|\\s+UPI)", RegexOption.IGNORE_CASE),
-                Regex("at\\s+(.+?)(?:\\.|$|\\s+via\\s)", RegexOption.IGNORE_CASE)
+                Regex("(?im)^(?:Paid\\s+to|Sent\\s+to|Merchant|Payee|To)\\s*[:\\-]?\\s*(?:\\r?\\n\\s*|[ \\t]+)(.+?)(?=\\r?\\n|$)", RegexOption.IGNORE_CASE),
+                Regex("to\\s+(.+?)(?:\\.|\\r?\\n|$|\\s+(?:via|on|UPI|RRN|UTR)\\b)", RegexOption.IGNORE_CASE),
+                Regex("at\\s+(.+?)(?:\\.|\\r?\\n|$|\\s+via\\s)", RegexOption.IGNORE_CASE)
             )
         }
         for (pattern in patterns) {
             val raw = pattern.find(text)?.groupValues?.get(1)?.trim()
             if (!raw.isNullOrBlank() && raw.length in 2..60 &&
                 raw.any { it.isLetter() } &&
+                !SmsParser.looksLikeOpaqueId(raw) &&
                 !raw.contains("₹") && !raw.lowercase().startsWith("your")
             ) {
                 return raw.trim('.', ' ')

@@ -29,7 +29,10 @@ import com.jason.trace.core.NotificationParser
 import com.jason.trace.core.ParsedSms
 import com.jason.trace.core.SmsIngest
 import com.jason.trace.core.SmsOutcome
+import com.jason.trace.core.SmsParser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Local database (Room). Slice 1 is a plain Room database.
@@ -648,9 +651,9 @@ class TraceRepository(
         )
 
     /** Syncs every configured IMAP inbox on-device and ingests bank/UPI alerts. */
-    suspend fun syncAllImapAccounts(): Pair<Int, String?> {
+    suspend fun syncAllImapAccounts(): Pair<Int, String?> = ingestMutex.withLock {
         val accounts = getImapAccounts()
-        if (accounts.isEmpty()) return 0 to null
+        if (accounts.isEmpty()) return@withLock 0 to null
         var imported = 0
         var firstError: String? = null
         val updatedAccounts = mutableListOf<com.jason.trace.core.ImapAccount>()
@@ -703,7 +706,7 @@ class TraceRepository(
         saveImapAccounts(updatedAccounts)
         putSetting(TraceDatabase.KEY_LAST_EMAIL_SYNC_AT, System.currentTimeMillis().toString())
         if (imported > 0) notifyWidget()
-        return imported to firstError
+        return@withLock imported to firstError
     }
 
     suspend fun markBackupDone() =
@@ -803,7 +806,7 @@ class TraceRepository(
      * the original SMS), and reclassify service-activation rows
      * that sat as (unknown)/Uncategorised. Returns rows changed.
      */
-    suspend fun cleanupPromoAndActivationRows(): Int {
+    suspend fun cleanupPromoAndActivationRows(): Int = ingestMutex.withLock {
         var changed = 0
         val all = dao.getVisibleTransactionsSince(0)
         for (tx in all) {
@@ -823,20 +826,47 @@ class TraceRepository(
                 changed++
                 continue
             }
-            if (tx.merchant == "(unknown)" && tx.sourceBody.isNotBlank()) {
-                val reparsed = com.jason.trace.core.SmsParser.parse(tx.sourceBody)
-                val m = reparsed?.merchant
+            val reparsed = if (tx.sourceBody.isNotBlank()) {
+                SmsParser.parse(tx.sourceBody)
+            } else null
+
+            val opaqueMerchant = SmsParser.looksLikeOpaqueId(tx.merchant)
+            if ((tx.merchant == "(unknown)" || opaqueMerchant) && tx.sourceBody.isNotBlank()) {
+                val m = reparsed?.merchant?.takeIf { !SmsParser.looksLikeOpaqueId(it) }
+                    ?: Categories.merchantInText(tx.sourceBody)
                 if (!m.isNullOrBlank() && m != "(unknown)") {
-                    val normalised =
-                        com.jason.trace.core.Categories.normaliseMerchant(m)
+                    val normalised = Categories.normaliseMerchant(m)
+                    val newCategory = if (tx.category == "Uncategorised" || tx.category == "Transfers") {
+                        val c = categoriseWithMemory(normalised)
+                        if (c == "Uncategorised") Categories.categoriseFromText(normalised, tx.sourceBody) else c
+                    } else tx.category
                     dao.updateTransaction(
                         tx.copy(
                             merchant = normalised,
-                            category = if (tx.category == "Uncategorised")
-                                com.jason.trace.core.Categories.categorise(normalised)
-                            else tx.category
+                            category = newCategory,
+                            utr = tx.utr?.ifBlank { null } ?: reparsed?.utr,
+                            accountLast4 = tx.accountLast4?.ifBlank { null } ?: reparsed?.accountLast4
                         )
                     )
+                    changed++
+                    continue
+                } else if (opaqueMerchant) {
+                    dao.updateTransaction(
+                        tx.copy(
+                            merchant = "(unknown)",
+                            utr = tx.utr?.ifBlank { null } ?: reparsed?.utr,
+                            accountLast4 = tx.accountLast4?.ifBlank { null } ?: reparsed?.accountLast4
+                        )
+                    )
+                    changed++
+                    continue
+                }
+            }
+            if ((tx.utr.isNullOrBlank() || tx.accountLast4.isNullOrBlank()) && reparsed != null) {
+                val nextUtr = tx.utr?.ifBlank { null } ?: reparsed.utr
+                val nextLast4 = tx.accountLast4?.ifBlank { null } ?: reparsed.accountLast4
+                if (nextUtr != tx.utr || nextLast4 != tx.accountLast4) {
+                    dao.updateTransaction(tx.copy(utr = nextUtr, accountLast4 = nextLast4))
                     changed++
                     continue
                 }
@@ -880,53 +910,114 @@ class TraceRepository(
                 }
             }
         }
-        return changed
+        return@withLock changed
     }
 
-    suspend fun cleanupExactDuplicates(): Int {
-        val all = dao.getVisibleTransactionsSince(0)
-        val seen = mutableSetOf<String>()
+    suspend fun cleanupExactDuplicates(): Int = ingestMutex.withLock {
+        val all = dao.getVisibleTransactionsSince(0).sortedBy { it.id }
+        val kept = mutableListOf<TransactionEntity>()
         var removed = 0
-        for (tx in all.sortedBy { it.id }) {
-            val key = "${tx.amountPaise}|${tx.direction}|" +
-                "${tx.merchant.lowercase()}|${tx.timestampMillis}"
-            if (!seen.add(key)) {
+        for (tx in all) {
+            val matchIdx = kept.indexOfFirst { k -> isExistingDuplicate(k, tx) }
+            if (matchIdx >= 0) {
+                val k = kept[matchIdx]
+                val enriched = enrichRow(k, tx)
+                if (enriched != k) {
+                    dao.updateTransaction(enriched)
+                    kept[matchIdx] = enriched
+                }
                 dao.deleteTransaction(tx)
                 removed++
+            } else {
+                kept += tx
             }
         }
-        return removed
+        return@withLock removed
     }
 
-    suspend fun ingestSms(sender: String, body: String, timestampMillis: Long): IngestResult {
-        return when (val outcome = SmsIngest.classify(sender, body, timestampMillis)) {
-            SmsOutcome.Ignored -> IngestResult.Ignored
-            SmsOutcome.NeedsReview -> {
-                // Re-import must be idempotent: same message already
-                // in the review queue counts as merged, not a copy.
-                val existing = dao.findUnparsedSms(sender, body, timestampMillis)
-                if (existing != null) return IngestResult.Merged(existing.id)
-                val id = dao.insertUnparsedSms(
-                    UnparsedSmsEntity(
-                        sender = sender,
-                        body = body,
-                        timestampMillis = timestampMillis
+    private fun isExistingDuplicate(a: TransactionEntity, b: TransactionEntity): Boolean {
+        if (a.amountPaise != b.amountPaise || a.direction != b.direction) return false
+        val utrA = a.utr?.trim()?.uppercase()?.ifBlank { null }
+        val utrB = b.utr?.trim()?.uppercase()?.ifBlank { null }
+        if (utrA != null && utrB != null) return utrA == utrB
+        val bodyA = normaliseAlertBody(a.sourceBody)
+        val bodyB = normaliseAlertBody(b.sourceBody)
+        val sameBodyWindow = if (a.source == "EMAIL" || b.source == "EMAIL") {
+            24L * 60 * 60 * 1000L
+        } else {
+            Dedupe.DEFAULT_WINDOW_MILLIS
+        }
+        if (bodyA.isNotEmpty() && bodyA == bodyB &&
+            kotlin.math.abs(a.timestampMillis - b.timestampMillis) <= sameBodyWindow
+        ) return true
+        if (a.timestampMillis == b.timestampMillis &&
+            a.merchant.equals(b.merchant, ignoreCase = true)
+        ) return true
+        if (a.source != "MANUAL" && b.source != "MANUAL" &&
+            kotlin.math.abs(a.timestampMillis - b.timestampMillis) <= 2L * 60 * 1000L
+        ) {
+            val last4A = a.accountLast4?.ifBlank { null }
+            val last4B = b.accountLast4?.ifBlank { null }
+            if (last4A != null && last4B != null && last4A != last4B) return false
+            val mA = a.merchant.takeUnless { MerchantMemory.isSentinel(it) || SmsParser.looksLikeOpaqueId(it) }
+            val mB = b.merchant.takeUnless { MerchantMemory.isSentinel(it) || SmsParser.looksLikeOpaqueId(it) }
+            if (mA == null || mB == null || Dedupe.merchantMatches(mA, mB)) return true
+        }
+        return false
+    }
+
+    private fun enrichRow(existing: TransactionEntity, other: TransactionEntity): TransactionEntity {
+        val otherHasBetterMerchant =
+            (MerchantMemory.isSentinel(existing.merchant) || SmsParser.looksLikeOpaqueId(existing.merchant)) &&
+                !MerchantMemory.isSentinel(other.merchant) &&
+                !SmsParser.looksLikeOpaqueId(other.merchant)
+        val nextMerchant = if (otherHasBetterMerchant) other.merchant else existing.merchant
+        val nextCategory = if (otherHasBetterMerchant && existing.category == Categories.UNCATEGORISED &&
+            other.category != Categories.UNCATEGORISED
+        ) other.category else existing.category
+        return existing.copy(
+            merchant = nextMerchant,
+            category = nextCategory,
+            utr = existing.utr?.ifBlank { null } ?: other.utr?.ifBlank { null },
+            accountLast4 = existing.accountLast4?.ifBlank { null } ?: other.accountLast4?.ifBlank { null },
+            sourceSender = existing.sourceSender.ifBlank { other.sourceSender },
+            sourceBody = existing.sourceBody.ifBlank { other.sourceBody }
+        )
+    }
+
+    private fun normaliseAlertBody(body: String): String =
+        body.trim().replace(Regex("\\s+"), " ")
+
+    suspend fun ingestSms(sender: String, body: String, timestampMillis: Long): IngestResult =
+        ingestMutex.withLock {
+            when (val outcome = SmsIngest.classify(sender, body, timestampMillis)) {
+                SmsOutcome.Ignored -> IngestResult.Ignored
+                SmsOutcome.NeedsReview -> {
+                    // Re-import must be idempotent: same message already
+                    // in the review queue counts as merged, not a copy.
+                    val existing = dao.findUnparsedSms(sender, body, timestampMillis)
+                    if (existing != null) return@withLock IngestResult.Merged(existing.id)
+                    val id = dao.insertUnparsedSms(
+                        UnparsedSmsEntity(
+                            sender = sender,
+                            body = body,
+                            timestampMillis = timestampMillis
+                        )
                     )
-                )
-                IngestResult.NeedsReview(id)
-            }
-            is SmsOutcome.Parsed -> {
-                // Stuck-in-review from an older build (unknown
-                // sender then, known now) converts on re-import.
-                dao.findUnparsedSms(sender, body, timestampMillis)
-                    ?.let { dao.updateUnparsedStatus(it.id, "ADDED") }
-                insertParsedSms(
-                    outcome.parsed, timestampMillis,
-                    sourceSender = sender, sourceBody = body
-                )
+                    IngestResult.NeedsReview(id)
+                }
+                is SmsOutcome.Parsed -> {
+                    // Stuck-in-review from an older build (unknown
+                    // sender then, known now) converts on re-import.
+                    dao.findUnparsedSms(sender, body, timestampMillis)
+                        ?.let { dao.updateUnparsedStatus(it.id, "ADDED") }
+                    insertParsedSms(
+                        outcome.parsed, timestampMillis,
+                        sourceSender = sender, sourceBody = body
+                    )
+                }
             }
         }
-    }
 
     /**
      * Slice 8: a payment-app notification through the same dedupe
@@ -937,18 +1028,18 @@ class TraceRepository(
         title: String,
         text: String,
         timestampMillis: Long
-    ): IngestResult {
+    ): IngestResult = ingestMutex.withLock {
         val allowEmail = isEmailNotificationsEnabled()
-        return when (val outcome = NotificationParser.classify(packageName, title, text, allowEmail)) {
+        val combinedBody = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n").trim()
+        when (val outcome = NotificationParser.classify(packageName, title, text, allowEmail)) {
             SmsOutcome.Ignored -> IngestResult.Ignored
             SmsOutcome.NeedsReview -> {
-                val combined = "$title $text".trim()
-                val existing = dao.findUnparsedSms(packageName, combined, timestampMillis)
-                if (existing != null) return IngestResult.Merged(existing.id)
+                val existing = dao.findUnparsedSms(packageName, combinedBody, timestampMillis)
+                if (existing != null) return@withLock IngestResult.Merged(existing.id)
                 val id = dao.insertUnparsedSms(
                     UnparsedSmsEntity(
                         sender = packageName,
-                        body = combined,
+                        body = combinedBody,
                         timestampMillis = timestampMillis
                     )
                 )
@@ -956,7 +1047,7 @@ class TraceRepository(
             }
             is SmsOutcome.Parsed -> insertParsedSms(
                 outcome.parsed, timestampMillis, source = "NOTIFICATION",
-                sourceSender = packageName, sourceBody = "$title $text".trim()
+                sourceSender = packageName, sourceBody = combinedBody
             )
         }
     }
@@ -966,7 +1057,7 @@ class TraceRepository(
         rows: List<com.jason.trace.core.CsvImport.Row>,
         sourceLabel: String = "CSV",
         modeLabel: String = "CSV import"
-    ): Pair<Int, Int> {
+    ): Pair<Int, Int> = ingestMutex.withLock {
         var imported = 0
         var merged = 0
         // Statement rows are often dated at midnight; the matching SMS
@@ -1026,7 +1117,7 @@ class TraceRepository(
                 else -> {}
             }
         }
-        return imported to merged
+        return@withLock imported to merged
     }
 
     private suspend fun insertParsedSms(
@@ -1059,10 +1150,32 @@ class TraceRepository(
             }
         }
         // 1. Same UTR — strongest match, no time window.
-        if (parsed.utr != null) {
+        if (!parsed.utr.isNullOrBlank()) {
             val existing = dao.getTransactionByUtr(parsed.utr)
-            if (existing != null) {
+            if (existing != null &&
+                existing.amountPaise == parsed.amountPaise &&
+                existing.direction == parsed.direction.name
+            ) {
                 return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
+            }
+        }
+        // 1a. Same normalized alert body within dedupe window (10m for SMS/notif updates;
+        // 24h when EMAIL IMAP sync overlaps an earlier Gmail notification).
+        val normBody = normaliseAlertBody(sourceBody)
+        if (normBody.isNotEmpty()) {
+            for (existing in dao.getVisibleTransactionsSince(timestampMillis - 24L * 60 * 60 * 1000L)) {
+                val window = if (source == "EMAIL" || existing.source == "EMAIL") {
+                    24L * 60 * 60 * 1000L
+                } else {
+                    Dedupe.DEFAULT_WINDOW_MILLIS
+                }
+                if (existing.amountPaise == parsed.amountPaise &&
+                    existing.direction == parsed.direction.name &&
+                    kotlin.math.abs(existing.timestampMillis - timestampMillis) <= window &&
+                    normaliseAlertBody(existing.sourceBody) == normBody
+                ) {
+                    return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
+                }
             }
         }
         // 1b. Service-activation confirmations ("successfully
@@ -1091,6 +1204,7 @@ class TraceRepository(
             timestampMillis - Dedupe.DEFAULT_WINDOW_MILLIS
         )
         for (existing in recent) {
+            if (kotlin.math.abs(existing.timestampMillis - timestampMillis) > Dedupe.DEFAULT_WINDOW_MILLIS) continue
             val other = DedupeCandidate(
                 amountPaise = existing.amountPaise,
                 merchant = existing.merchant,
@@ -1102,15 +1216,38 @@ class TraceRepository(
             if (Dedupe.decide(candidate, other) != DedupeDecision.NOT_DUPLICATE) {
                 return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
             }
+            // 2b. Tight cross-channel / missing-metadata dedupe (<= 2 min):
+            // handles notification updates or SMS+Gmail where one/both sides lacked
+            // UTR, merchant, or accountLast4 without conflicting on any known identifier.
+            if (existing.amountPaise == parsed.amountPaise &&
+                existing.direction == parsed.direction.name &&
+                kotlin.math.abs(existing.timestampMillis - timestampMillis) <= 2L * 60 * 1000L
+            ) {
+                val utrA = parsed.utr?.trim()?.uppercase()?.ifBlank { null }
+                val utrB = existing.utr?.trim()?.uppercase()?.ifBlank { null }
+                val utrConflict = utrA != null && utrB != null && utrA != utrB
+                val last4A = parsed.accountLast4?.ifBlank { null }
+                val last4B = existing.accountLast4?.ifBlank { null }
+                val last4Conflict = last4A != null && last4B != null && last4A != last4B
+                val mA = parsed.merchant?.takeUnless { MerchantMemory.isSentinel(it) || SmsParser.looksLikeOpaqueId(it) }
+                val mB = existing.merchant.takeUnless { MerchantMemory.isSentinel(it) || SmsParser.looksLikeOpaqueId(it) }
+                val merchantConflict = mA != null && mB != null && !Dedupe.merchantMatches(mA, mB)
+                if (!utrConflict && !last4Conflict && !merchantConflict &&
+                    (mA == null || mB == null || last4A == null || last4B == null)
+                ) {
+                    return mergeInto(existing, candidate, source, parsed.mode, sourceSender, sourceBody)
+                }
+            }
         }
+        val cleanMerchant = parsed.merchant?.takeUnless { SmsParser.looksLikeOpaqueId(it) }
         val id = dao.insertTransaction(
             TransactionEntity(
                 amountPaise = parsed.amountPaise,
-                merchant = parsed.merchant ?: "(unknown)",
-                category = categoryOverride ?: categoriseWithMemory(parsed.merchant).let {
+                merchant = cleanMerchant ?: "(unknown)",
+                category = categoryOverride ?: categoriseWithMemory(cleanMerchant).let {
                     if (it == "Uncategorised")
                         com.jason.trace.core.Categories
-                            .categoriseFromText(parsed.merchant, sourceBody)
+                            .categoriseFromText(cleanMerchant, sourceBody)
                     else it
                 },
                 direction = parsed.direction.name,
@@ -1142,10 +1279,11 @@ class TraceRepository(
         sourceSender: String = "",
         sourceBody: String = ""
     ): IngestResult {
+        val cleanCandMerchant = candidate.merchant?.takeUnless { SmsParser.looksLikeOpaqueId(it) }
         dao.insertTransaction(
             TransactionEntity(
                 amountPaise = candidate.amountPaise,
-                merchant = candidate.merchant ?: "(unknown)",
+                merchant = cleanCandMerchant ?: "(unknown)",
                 category = existing.category,
                 direction = candidate.direction.name,
                 timestampMillis = candidate.timestampMillis,
@@ -1158,7 +1296,33 @@ class TraceRepository(
                 sourceBody = sourceBody
             )
         )
-        dao.updateTransaction(existing.copy(mergedCount = existing.mergedCount + 1))
+        val existingBadMerchant = MerchantMemory.isSentinel(existing.merchant) ||
+            SmsParser.looksLikeOpaqueId(existing.merchant)
+        val nextMerchant = if (existingBadMerchant && !MerchantMemory.isSentinel(cleanCandMerchant)) {
+            cleanCandMerchant!!
+        } else {
+            existing.merchant
+        }
+        val nextCategory = if (existingBadMerchant && nextMerchant != existing.merchant &&
+            (existing.category == Categories.UNCATEGORISED || existing.category == "Transfers")
+        ) {
+            categoriseWithMemory(nextMerchant).let {
+                if (it == Categories.UNCATEGORISED) {
+                    Categories.categoriseFromText(nextMerchant, sourceBody.ifBlank { existing.sourceBody })
+                } else it
+            }
+        } else existing.category
+        dao.updateTransaction(
+            existing.copy(
+                merchant = nextMerchant,
+                category = nextCategory,
+                utr = existing.utr?.ifBlank { null } ?: candidate.utr?.ifBlank { null },
+                accountLast4 = existing.accountLast4?.ifBlank { null } ?: candidate.accountLast4?.ifBlank { null },
+                sourceSender = existing.sourceSender.ifBlank { sourceSender },
+                sourceBody = existing.sourceBody.ifBlank { sourceBody },
+                mergedCount = existing.mergedCount + 1
+            )
+        )
         return IngestResult.Merged(existing.id)
     }
 
@@ -1353,6 +1517,13 @@ class TraceRepository(
                 )
             }
         }
+    }
+
+    companion object {
+        // Serialize all SMS / Notification / IMAP / CSV ingestion paths across
+        // binder callbacks and background workers so concurrent posts cannot
+        // both pass dedupe checks before either commits.
+        private val ingestMutex = Mutex()
     }
 }
 

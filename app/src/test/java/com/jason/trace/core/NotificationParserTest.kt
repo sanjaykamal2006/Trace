@@ -73,4 +73,50 @@ class NotificationParserTest {
         )
         assertEquals("345612345678", parsed?.utr)
     }
+
+    @Test
+    fun `multiline slice email notification extracts sender RRN and account without unknown`() {
+        val title = "slice Your UPI credit transactions on 01-January-2027"
+        val body = """
+            Hi Sanjay,
+            You have received ₹210 via UPI in your slice bank account xx0111.
+            Avl. Bal. ₹1,197.49
+            Transaction date
+            01-Jan-27
+            From
+            Ms ESAIVANI S
+            RRN
+            736705263885
+            Best,
+            Team slice
+            Digital safety tips
+        """.trimIndent()
+        val parsed = NotificationParser.parse(
+            "com.google.android.gm", title, body, allowEmailNotifications = true
+        )
+        assertEquals(21000L, parsed?.amountPaise)
+        assertEquals(Direction.CREDIT, parsed?.direction)
+        assertEquals("Ms Esaivani S", parsed?.merchant)
+        assertEquals("736705263885", parsed?.utr)
+        assertEquals("0111", parsed?.accountLast4)
+
+        val emailOutcome = EmailAlertParser.classifyEmail(
+            from = "alerts@sliceit.com",
+            subject = title,
+            rawBody = body,
+            timestampMillis = 1_700_000_000_000L
+        )
+        assertEquals(
+            "Ms Esaivani S",
+            (emailOutcome as? SmsOutcome.Parsed)?.parsed?.merchant
+        )
+    }
+
+    @Test
+    fun `opaque 32 char hex hash is rejected as merchant`() {
+        val sms = "Rs.599.00 debited from A/c xx0111 to 01a2cf6d123979078493bde1bf39731a via UPI."
+        val parsed = SmsParser.parse(sms)
+        assertEquals(59900L, parsed?.amountPaise)
+        assertNull(parsed?.merchant)
+    }
 }

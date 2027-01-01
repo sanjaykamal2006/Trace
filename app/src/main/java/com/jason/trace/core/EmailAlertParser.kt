@@ -317,7 +317,10 @@ object EmailAlertParser {
         val decodedSubject = decodeRfc2047(subject)
         val plain = extractPlainText(rawBody)
         if (!looksLikeFinancialAlert(decodedFrom, decodedSubject, plain)) return SmsOutcome.Ignored
-        val full = "$decodedSubject. $plain".replace("\n", " ").replace(Regex("\\s+"), " ").take(1200)
+        val full = listOf(decodedSubject, plain)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .take(1500)
         if (SmsParser.isIgnorable(full)) return SmsOutcome.Ignored
         val parsed = SmsParser.parse(full)
         if (parsed != null) return SmsOutcome.Parsed(parsed)

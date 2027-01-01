@@ -225,6 +225,12 @@ fun TraceApp(repository: TraceRepository) {
         val done = repository.isOnboardingDone()
         onboardingDone = done
         locked = AppLock.lockOnColdStart(repository.isAppLockEnabled(), done)
+        withContext(Dispatchers.IO) {
+            runCatching {
+                repository.cleanupPromoAndActivationRows()
+                repository.cleanupExactDuplicates()
+            }
+        }
     }
 
     val pinFallbackLauncher = rememberLauncherForActivityResult(

@@ -100,7 +100,7 @@ object SmsParser {
     // and a bare "@" (VPA handle follows). A decimal point inside a
     // number is NOT a sentence end — the gap pattern below handles it.
     private const val MERCHANT_END =
-        """(?:\s+on\s|\s+via\s|\s+from\s|\s+thru\s|\s+using\s|@|;|\s+Ref(?:erence)?(?:\s*No\.?)?\s+[0-9]|\.|,|${'$'})"""
+        """(?:\s+on\s|\s+via\s|\s+from\s|\s+thru\s|\s+using\s|\s+(?:RRN|UTR)\b|@|;|\s+Ref(?:erence)?(?:\s*No\.?)?\s+[0-9]|\.|,|\r?\n|${'$'})"""
 
     // Gap between a direction verb and the merchant: any characters
     // except a sentence-ending ".", but a "." followed by a digit is
@@ -109,7 +109,10 @@ object SmsParser {
 
     // Ordered: most specific merchant patterns first.
     private val merchantRegexes = listOf(
-        Regex("""UPI\s+payment\s+of\s+Rs\.?\s*[0-9,]+(?:\.[0-9]{1,2})?\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\s+from\s|\.|,|$)""", RegexOption.IGNORE_CASE),
+        // Multiline/tabular alerts (Slice, Jupiter, Fi, bank email alerts):
+        // "From\nMs ESAIVANI S\nRRN" or "Paid to\nSwiggy"
+        Regex("""(?im)^(?:From|Paid\s+to|Sent\s+to|Transferred\s+to|Received\s+from|Beneficiary|Payee|Merchant|Recipient|To)\s*[:\-]?\s*(?:\r?\n\s*|[ \t]+)([A-Za-z0-9 &.'*-]{2,60}?)\s*(?=\r?\n|$)""", RegexOption.IGNORE_CASE),
+        Regex("""UPI\s+payment\s+of\s+Rs\.?\s*[0-9,]+(?:\.[0-9]{1,2})?\s+to\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\s+from\s|\.|,|\r?\n|$)""", RegexOption.IGNORE_CASE),
         // "in favour of NAME" / "beneficiary NAME" / "merchant: NAME"
         Regex("""(?:in favou?r of|beneficiary|merchant)[:\s]+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+via\s|\s+on\s|\s+from\s|\.|,|$)""", RegexOption.IGNORE_CASE),
         // "txn at NAME" / "transaction at NAME" / "payment at NAME"
@@ -151,8 +154,8 @@ object SmsParser {
         // (ICICI) / "...; REDBUS credited." (IDFC)
         Regex(""";\s*([A-Za-z0-9 &.'*-]{2,40}?)\s+credited\b""", RegexOption.IGNORE_CASE),
         // credits: "from Rahul Sharma" / "received from AMAZON"
-        Regex("""(?:received|credited)$GAP\bfrom\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+via\s|@|;|\.|,|$)""", RegexOption.IGNORE_CASE),
-        Regex("""\bfrom\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+via\s|@|;|\.|,|$)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:received|credited)$GAP\bfrom\s+([A-Za-z0-9 &.'*-]{2,50}?)(?:\s+(?:on|via|RRN|UTR|Txn|Ref|Best|Avl)\b|@|;|\.|,|\r?\n|$)""", RegexOption.IGNORE_CASE),
+        Regex("""\bfrom\s+([A-Za-z0-9 &.'*-]{2,50}?)(?:\s+(?:on|via|RRN|UTR|Txn|Ref|Best|Avl)\b|@|;|\.|,|\r?\n|$)""", RegexOption.IGNORE_CASE),
         // "by ABHISHEK PANWA thru UPI" (PNB credit) /
         // "By. NEXTBILLION TECHNOLOGY PRIVATE LIMI" (Central Bank NEFT)
         Regex("""\bby\.?\s+([A-Za-z0-9 &.'*-]{2,40}?)(?:\s+on\s|\s+via\s|\s+thru\s|\s+from\s|\.|,|-(?=[A-Z])|$)""", RegexOption.IGNORE_CASE),
@@ -211,7 +214,7 @@ object SmsParser {
     }
 
     private val balanceTailRegex = Regex(
-        """\b(?:Avl\.?\s*(?:Bal|Limit|Lmt)|Available\s*(?:Bal|Balance|Limit)|Curr\.?\s*Bal|Bal(?:ance)?\s*(?:is|:))\b.*$""",
+        """\b(?:Avl\.?\s*(?:Bal|Limit|Lmt)|Available\s*(?:Bal|Balance|Limit)|Curr\.?\s*Bal|Bal(?:ance)?\s*(?:is|:))\b(?:\s*(?:is|:|-))?\s*(?:Rs\.?|INR|₹)?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?(?:\s*(?:Cr|Dr))?\.?[^\r\n]*?(?=\r?\n|\s+\b(?:Transaction\s+date|From|To|Paid\s+to|Sent\s+to|RRN|UTR|Ref(?:erence)?)\b|$)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -320,17 +323,32 @@ object SmsParser {
         else -> null // e.g. balance enquiry, offer SMS: not a transaction
     }
 
+    fun looksLikeOpaqueId(raw: String?): Boolean {
+        val t = raw?.trim().orEmpty()
+        if (t.isEmpty()) return false
+        val compact = t.replace("-", "")
+        // 16+ char hex hashes / UUIDs / order hashes like "01a2cf6d123979078493bde1bf39731a"
+        if (compact.length >= 16 &&
+            compact.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } &&
+            compact.any { it.isDigit() }
+        ) return true
+        return false
+    }
+
     private fun cleanMerchant(raw: String): String? {
         val cleaned = raw.trim()
             .trim('.', ',', '-', '/')
             .replace(Regex("\\s+"), " ")
-        // Reject junk captures: pure numbers, bank boilerplate, and
+        // Reject junk captures: pure numbers, opaque hex hashes, bank boilerplate, and
         // sources that are not merchants ("from Paytm wallet",
         // "sent to your A/c", "from Cash Acceptor Machine").
         if (cleaned.length < 2) return null
         if (cleaned.all { it.isDigit() || it == ' ' }) return null
+        if (looksLikeOpaqueId(cleaned)) return null
         val lower = cleaned.lowercase()
         if (lower.startsWith("rs ") || lower.startsWith("rs.") || lower.contains("a/c") || lower.contains("cash acceptor") ||
+            lower.contains("bank account") || lower.contains("noreply") || lower.contains("no-reply") ||
+            lower.contains("donotreply") ||
             (lower == "wallet" || lower.endsWith(" wallet") && lower.contains("paytm")) || lower.startsWith("your ")
         ) return null
         val junk = listOf(

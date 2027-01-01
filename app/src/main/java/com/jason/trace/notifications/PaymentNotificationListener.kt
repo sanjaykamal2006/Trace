@@ -22,6 +22,11 @@ class PaymentNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // Skip group summary container notifications — Android posts individual child
+        // notifications separately with the full message body. Processing both causes
+        // instant double-counting on Gmail / UPI digests.
+        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+
         val isPayment = NotificationParser.isPaymentApp(sbn.packageName)
         val isEmail = NotificationParser.isEmailApp(sbn.packageName)
         if (!isPayment && !isEmail) return
@@ -45,14 +50,18 @@ class PaymentNotificationListener : NotificationListenerService() {
             TraceDatabase.create(applicationContext).dao(), applicationContext
         )
         scope.launch {
-            if (lines.size > 1) {
+            if (text.isNotBlank()) {
+                repository.ingestNotification(
+                    sbn.packageName, title, text, sbn.postTime
+                )
+            } else if (lines.size > 1) {
                 for (line in lines) {
                     repository.ingestNotification(
                         sbn.packageName, title, line, sbn.postTime
                     )
                 }
             } else {
-                val resolvedText = text.ifBlank { lines.firstOrNull().orEmpty() }
+                val resolvedText = lines.firstOrNull().orEmpty()
                 repository.ingestNotification(
                     sbn.packageName, title, resolvedText, sbn.postTime
                 )
