@@ -67,7 +67,7 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFEBEFE6),
     onSurface = Color(0xFF181C16),
     surfaceVariant = Color(0xFFE4E9DF),
-    onSurfaceVariant = Color(0xFF555D51),
+    onSurfaceVariant = Color(0xFF424A3E),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF1F4EC),
     surfaceContainer = Color(0xFFEBEFE6),
@@ -102,7 +102,7 @@ private val DarkColors = darkColorScheme(
     surface = Color(0xFF1D211B),
     onSurface = Color(0xFFE6EAE1),
     surfaceVariant = Color(0xFF272B24),
-    onSurfaceVariant = Color(0xFFAEB6A8),
+    onSurfaceVariant = Color(0xFFC2CABD),
     surfaceContainerLowest = Color(0xFF0C0E0A),
     surfaceContainerLow = Color(0xFF191D17),
     surfaceContainer = Color(0xFF1D211B),
@@ -170,6 +170,11 @@ val TraceFontFamily = FontFamily(
         resId = R.font.plus_jakarta_sans,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    ),
+    Font(
+        resId = R.font.plus_jakarta_sans,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(800))
     )
 )
 
@@ -221,13 +226,13 @@ private val TraceTypography = Typography(
         fontFamily = TraceFontFamily,
         fontSize = 17.sp,
         lineHeight = 24.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold
     ),
     bodyLarge = TextStyle(
@@ -239,45 +244,45 @@ private val TraceTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 14.5.sp,
-        lineHeight = 21.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = 0.1.sp,
         fontFeatureSettings = "tnum"
     ),
     bodySmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum"
     ),
     labelLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 14.5.sp,
+        fontSize = 15.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.Medium
+        fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 13.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.Medium
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold
     ),
     labelSmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Medium
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold
     )
 )
 
 private val TraceShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(16.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

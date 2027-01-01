@@ -134,7 +134,7 @@ fun OnboardingScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -158,7 +158,7 @@ fun OnboardingScreen(
                         "${page + 1} of ${pageMeta.size}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 TextButton(
@@ -187,16 +187,16 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 ExpressivePolygonBadge(
-                    size = 68.dp,
+                    size = 72.dp,
                     vertices = lobes,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    TraceVectorIcon(kind = icon, size = 28.dp)
+                    TraceVectorIcon(kind = icon, size = 32.dp)
                 }
 
                 when (currentPage) {
@@ -210,8 +210,8 @@ fun OnboardingScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val highlights = listOf(
                                 Triple(TraceIconKind.SMS, "SMS & 90-day history", "Auto-parses HDFC, SBI, ICICI, Axis, Slice & UPI SMS; ignores OTPs and promos."),
                                 Triple(TraceIconKind.MAIL, "App & email alerts", "Catches GPay, PhonePe, Paytm, and sub-₹500 email alerts via Notifications or direct IMAP."),
@@ -246,11 +246,11 @@ fun OnboardingScreen(
                         // Card 1: SMS + Restricted Settings recovery helper
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PixelPrefRow(
@@ -272,22 +272,22 @@ fun OnboardingScreen(
                                         ExpressivePillButton(
                                             onClick = onRequestSmsPermission,
                                             modifier = Modifier.weight(1f),
-                                            contentPadding = PaddingValues(vertical = 10.dp)
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
                                         ) { Text("Enable SMS") }
                                         ExpressiveOutlinedPillButton(
                                             onClick = { onOpenRestrictedGuide("SMS tracking") },
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
                                         ) { Text("Fix 'Not allowed'") }
                                     }
                                     if (smsBlockedHint) {
                                         Surface(
                                             color = MaterialTheme.colorScheme.errorContainer,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = RoundedCornerShape(16.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column(
-                                                modifier = Modifier.padding(11.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
                                                     "Sideloaded APK? Android locks SMS behind Restricted Settings.",
@@ -303,7 +303,7 @@ fun OnboardingScreen(
                                                 ExpressiveTonalPillButton(
                                                     onClick = { openAppInfoSettings(context) },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                                                 ) { Text("Open Trace App Info") }
                                             }
                                         }
@@ -315,11 +315,11 @@ fun OnboardingScreen(
                         // Card 2: App & Mail Notifications
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 PixelPrefRow(
@@ -379,10 +379,10 @@ fun OnboardingScreen(
                         // Card 3: Direct Email Sync (IMAP)
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(Modifier.padding(14.dp)) {
+                            Box(Modifier.padding(16.dp)) {
                                 PixelPrefRow(
                                     icon = TraceIconKind.MAIL,
                                     title = "Direct email sync (IMAP)",
@@ -394,7 +394,7 @@ fun OnboardingScreen(
                                     trailing = {
                                         ExpressiveTonalPillButton(
                                             onClick = { showEmailSheet = true },
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                                         ) {
                                             Text(if (imapAccounts.isEmpty()) "Add" else "Manage")
                                         }
@@ -416,15 +416,15 @@ fun OnboardingScreen(
                         )
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 SectionLabel("Optional monthly budget (warn at 80% & 100%)")
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val presets = listOf(
                                         null to "No limit",
                                         500000L to "₹5,000",
@@ -469,10 +469,10 @@ fun OnboardingScreen(
                         }
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(Modifier.padding(14.dp)) {
+                            Box(Modifier.padding(16.dp)) {
                                 PixelPrefRow(
                                     icon = TraceIconKind.SHIELD,
                                     title = "Local SQLCipher encryption",
@@ -487,12 +487,12 @@ fun OnboardingScreen(
 
         Column {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 pageMeta.indices.forEach { index ->
                     val width by animateDpAsState(
-                        targetValue = if (index == page) 34.dp else 10.dp,
+                        targetValue = if (index == page) 32.dp else 8.dp,
                         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                         label = "stepPillWidth"
                     )
@@ -508,18 +508,18 @@ fun OnboardingScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (page > 0) {
                     ExpressiveOutlinedPillButton(
                         onClick = { page-- },
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1f).height(56.dp)
                     ) { Text("Back") }
                 }
                 if (page < pageMeta.lastIndex) {
                     ExpressivePillButton(
                         onClick = { page++ },
-                        modifier = Modifier.weight(2f).height(52.dp)
+                        modifier = Modifier.weight(2f).height(56.dp)
                     ) {
                         Text(
                             "Next",
@@ -531,7 +531,7 @@ fun OnboardingScreen(
                     val chosenBudget = Money.parseRupeesToPaise(customBudgetText) ?: selectedBudgetPreset
                     ExpressivePillButton(
                         onClick = { onFinish(chosenBudget, smsGranted) },
-                        modifier = Modifier.weight(2f).height(52.dp)
+                        modifier = Modifier.weight(2f).height(56.dp)
                     ) {
                         Text(
                             if (isReplay) "Done" else "Start using Trace",
@@ -620,7 +620,7 @@ internal fun StatusPill(label: String, positive: Boolean) {
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }

@@ -57,7 +57,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -99,10 +99,10 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                     )
                 }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 byCategory.take(5).forEach { spend ->
                     Row(
@@ -118,7 +118,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                                 Modifier.size(8.dp).clip(CircleShape)
                                     .background(CategoryColors.forCategory(spend.category))
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 spend.category,
                                 style = MaterialTheme.typography.bodySmall,
@@ -127,7 +127,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             shape = RoundedCornerShape(50)
@@ -136,7 +136,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                                 "${(spend.shareOfTotal * 100).toInt()}%",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -172,7 +172,7 @@ fun DailySpendBarsCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -190,14 +190,14 @@ fun DailySpendBarsCard(
                         "peak ${Money.formatPaise(max)}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(92.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.fillMaxWidth().height(96.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 displaySlots.forEachIndexed { index, amount ->
@@ -209,24 +209,24 @@ fun DailySpendBarsCard(
                     )
                     Box(
                         Modifier.weight(1f)
-                            .height(if (amount <= 0) 4.dp else (8 + animatedFraction * 80).dp)
+                            .height(if (amount <= 0) 4.dp else (8 + animatedFraction * 88).dp)
                             .clip(
                                 RoundedCornerShape(
-                                    topStart = 6.dp, topEnd = 6.dp,
-                                    bottomStart = 2.dp, bottomEnd = 2.dp
+                                    topStart = 8.dp, topEnd = 8.dp,
+                                    bottomStart = 4.dp, bottomEnd = 4.dp
                                 )
                             )
                             .background(
                                 when {
                                     amount <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
                                     index == highlightIndex -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 }
                             )
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -302,10 +302,10 @@ fun BudgetGauge(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
-        modifier = Modifier.fillMaxWidth().height(126.dp).padding(top = 6.dp),
+        modifier = Modifier.fillMaxWidth().height(128.dp).padding(top = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Canvas(Modifier.size(width = 210.dp, height = 114.dp)) {
+        Canvas(Modifier.size(width = 208.dp, height = 112.dp)) {
             val stroke = 16.dp.toPx()
             val arcSize = Size(size.width - stroke, (size.height - stroke) * 2)
             val topLeft = Offset(stroke / 2, stroke / 2)
@@ -332,7 +332,7 @@ fun BudgetGauge(
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(bottom = 6.dp)
+            modifier = Modifier.padding(bottom = 8.dp)
         ) {
             Text(
                 centreText,

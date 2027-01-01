@@ -451,7 +451,7 @@ fun TraceApp(repository: TraceRepository) {
                                         reviewPrefill = null
                                         screen = Screen.HOME
                                     }) {
-                                        TraceVectorIcon(kind = TraceIconKind.BACK, size = 22.dp)
+                                        TraceVectorIcon(kind = TraceIconKind.BACK, size = 24.dp)
                                     }
                                 }
                             },
@@ -488,15 +488,15 @@ fun TraceApp(repository: TraceRepository) {
                                                 }
                                             }
                                         ) {
-                                            TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 22.dp)
+                                            TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 24.dp)
                                         }
                                     }
                                 }
                                 if (screen == Screen.SUMMARY || screen == Screen.SPLITS || screen == Screen.ABOUT) {
                                     ExpressiveTonalPillButton(
                                         onClick = ::openAdd,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                        modifier = Modifier.padding(end = 12.dp)
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(end = 8.dp)
                                     ) {
                                         TraceVectorIcon(kind = TraceIconKind.ADD, size = 16.dp)
                                         Spacer(Modifier.width(4.dp))
@@ -511,11 +511,11 @@ fun TraceApp(repository: TraceRepository) {
                             ExtendedFloatingActionButton(
                                 onClick = ::openAdd,
                                 expanded = fabExpanded,
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 icon = {
-                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 22.dp)
+                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
                                 },
                                 text = {
                                     Text("Add expense", fontWeight = FontWeight.Bold)
@@ -542,7 +542,7 @@ fun TraceApp(repository: TraceRepository) {
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.HOME,
-                                            size = 22.dp,
+                                            size = 24.dp,
                                             filled = screen == Screen.HOME
                                         )
                                     },
@@ -555,7 +555,7 @@ fun TraceApp(repository: TraceRepository) {
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.SUMMARY,
-                                            size = 22.dp,
+                                            size = 24.dp,
                                             filled = screen == Screen.SUMMARY
                                         )
                                     },
@@ -574,7 +574,7 @@ fun TraceApp(repository: TraceRepository) {
                                             ) {
                                                 TraceVectorIcon(
                                                     kind = TraceIconKind.REVIEW,
-                                                    size = 22.dp,
+                                                    size = 24.dp,
                                                     filled = screen == Screen.REVIEW
                                                 )
                                             }
@@ -589,7 +589,7 @@ fun TraceApp(repository: TraceRepository) {
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.SPLITS,
-                                            size = 22.dp,
+                                            size = 24.dp,
                                             filled = screen == Screen.SPLITS
                                         )
                                     },
@@ -602,7 +602,7 @@ fun TraceApp(repository: TraceRepository) {
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.PROFILE,
-                                            size = 22.dp,
+                                            size = 24.dp,
                                             filled = screen == Screen.ABOUT
                                         )
                                     },
@@ -766,15 +766,15 @@ internal fun ExportCsvButton(
             onClick = launchExport,
             modifier = Modifier.fillMaxWidth()
         ) {
-            TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 22.dp)
+            TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 24.dp)
         }
     } else {
         ExpressiveTonalPillButton(
             onClick = launchExport,
             modifier = modifier
         ) {
-            TraceVectorIcon(kind = TraceIconKind.DOWNLOAD, size = 18.dp)
-            Spacer(Modifier.width(7.dp))
+            TraceVectorIcon(kind = TraceIconKind.DOWNLOAD, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
             Text("Export CSV (${transactions.size})")
         }
     }
@@ -918,8 +918,8 @@ private fun HomeScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         item {
             Row(
@@ -928,7 +928,7 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (monthsAvailable.size > 1) {
@@ -942,10 +942,10 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                                 alpha = if (canPrev) 1f else 0.4f
                             ),
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                TraceVectorIcon(kind = TraceIconKind.BACK, size = 14.dp)
+                                TraceVectorIcon(kind = TraceIconKind.BACK, size = 16.dp)
                             }
                         }
                     }
@@ -957,7 +957,7 @@ private fun HomeScreen(
                             periodLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
                     if (monthsAvailable.size > 1) {
@@ -970,7 +970,7 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                                 alpha = if (canNext) 1f else 0.4f
                             ),
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
@@ -983,7 +983,7 @@ private fun HomeScreen(
                         onClick = {
                             selectedMonth = if (effectiveMonth == null) currentYm else null
                         },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         Text(
                             if (effectiveMonth == null) "By month" else "Show all",
@@ -993,8 +993,8 @@ private fun HomeScreen(
                 }
             }
             if (monthsAvailable.size > 1) {
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(monthsAvailable) { ym ->
                         val active = effectiveMonth == ym
                         val count = remember(snapshots, ym) {
@@ -1027,7 +1027,7 @@ private fun HomeScreen(
                 Money.formatPaise(summary.totalSpentPaise),
                 style = MaterialTheme.typography.displayLarge
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1041,7 +1041,7 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 Surface(
@@ -1053,7 +1053,7 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 val receivedPaise = remember(snapshots, effectiveMonth) {
@@ -1076,22 +1076,22 @@ private fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = if (dark) TracePositiveDark else TracePositive,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
             if (!autoTrackingEnabled && budgetPaise == null && !checklistDismissed) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(16.dp))
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -1102,30 +1102,30 @@ private fun HomeScreen(
                             SectionLabel("Quick setup")
                             TextButton(
                                 onClick = { checklistDismissed = true },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) { Text("Hide") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressiveTonalPillButton(
                                 onClick = onEnableAutoTracking,
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                             ) { Text("Allow SMS") }
                             ExpressiveOutlinedPillButton(
                                 onClick = { showBudgetDialog = true },
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                             ) { Text("Budget") }
                             ExpressiveOutlinedPillButton(
                                 onClick = onOpenGuide,
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                             ) { Text("Guide") }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(24.dp))
             BudgetCard(
                 budgetPaise = budgetPaise,
                 spentPaise = summary.totalSpentPaise,
@@ -1134,10 +1134,10 @@ private fun HomeScreen(
                 showDailySafe = isCurrentSelectedMonth,
                 onChangeBudget = { showBudgetDialog = true }
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ExpressiveQuickActionTile(
                     label = "Add",
@@ -1146,35 +1146,35 @@ private fun HomeScreen(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 22.dp)
+                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
                 }
                 ExpressiveQuickActionTile(
                     label = "Summary",
                     onClick = onOpenSummary,
                     modifier = Modifier.weight(1f)
                 ) {
-                    TraceVectorIcon(kind = TraceIconKind.SUMMARY, size = 22.dp)
+                    TraceVectorIcon(kind = TraceIconKind.SUMMARY, size = 24.dp)
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     ExportCsvButton(transactions)
                 }
             }
             if (pendingReviewCount > 0) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth().clickable { onOpenReview() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 20.dp)
+                        TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 24.dp)
                         Text(
                             "$pendingReviewCount SMS need${if (pendingReviewCount == 1) "s" else ""} " +
                                 "review — tap to add manually",
@@ -1184,7 +1184,7 @@ private fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1211,7 +1211,7 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 } else if (hasOlderMonths) {
@@ -1223,7 +1223,7 @@ private fun HomeScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1236,7 +1236,7 @@ private fun HomeScreen(
                     leadingIcon = {
                         TraceVectorIcon(
                             kind = TraceIconKind.SEARCH,
-                            size = 20.dp,
+                            size = 24.dp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -1267,13 +1267,13 @@ private fun HomeScreen(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        TraceVectorIcon(kind = TraceIconKind.FILTER, size = 20.dp)
+                        TraceVectorIcon(kind = TraceIconKind.FILTER, size = 24.dp)
                         if (advancedActive) {
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(9.dp)
-                                    .size(7.dp)
+                                    .padding(8.dp)
+                                    .size(8.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                             )
@@ -1292,14 +1292,14 @@ private fun HomeScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SectionLabel("Date range")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(TransactionFilter.DatePreset.entries) { preset ->
                                 CategoryChip(
                                     label = preset.label,
@@ -1310,7 +1310,7 @@ private fun HomeScreen(
                         }
                         if (presentModes.isNotEmpty()) {
                             SectionLabel("Payment mode")
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     CategoryChip(
                                         label = "All apps",
@@ -1353,13 +1353,13 @@ private fun HomeScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
         if (presentCategories.isNotEmpty()) {
             item {
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 8.dp)
                 ) {
                     item {
@@ -1389,16 +1389,16 @@ private fun HomeScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                        Modifier.fillMaxWidth().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ExpressivePolygonBadge(size = 76.dp, vertices = 8) {
-                            TraceVectorIcon(kind = TraceIconKind.ADD, size = 30.dp)
+                        ExpressivePolygonBadge(size = 72.dp, vertices = 8) {
+                            TraceVectorIcon(kind = TraceIconKind.ADD, size = 32.dp)
                         }
                         Text(
                             "Nothing here yet",
@@ -1409,7 +1409,7 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(8.dp))
                         ExpressivePillButton(onClick = onAdd) {
                             Text("Add transaction")
                         }
@@ -1422,18 +1422,18 @@ private fun HomeScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 24.dp),
+                        Modifier.fillMaxWidth().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             "No matching transactions",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Nothing matched" +
                                 (if (query.isNotBlank()) " \"$query\"" else "") +
@@ -1441,7 +1441,7 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(16.dp))
                         ExpressiveTonalPillButton(
                             onClick = {
                                 query = ""; selectedCategory = null
@@ -1457,7 +1457,7 @@ private fun HomeScreen(
         val grouped = filtered.groupBy { dayLabel(it.timestampMillis) }
         grouped.forEach { (label, dayTxs) ->
             item(key = "day-$label") {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(24.dp))
                 Text(
                     label,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1506,7 +1506,7 @@ internal fun CategoryChip(
         selected = selected,
         onClick = onClick,
         leadingIcon = if (selected) {
-            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 14.dp) }
+            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 16.dp) }
         } else if (color != null) {
             { Box(Modifier.size(8.dp).clip(CircleShape).background(color)) }
         } else null,
@@ -1560,7 +1560,7 @@ private fun BudgetCard(
         colors = CardDefaults.cardColors(
             containerColor = cardBg, contentColor = cardText
         ),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -1577,7 +1577,7 @@ private fun BudgetCard(
                 }
             }
             if (budgetPaise == null || budgetPaise <= 0L || status.leftPaise == null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "No budget set yet",
                     style = MaterialTheme.typography.titleLarge
@@ -1588,7 +1588,7 @@ private fun BudgetCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 ExpressivePillButton(
                     onClick = onChangeBudget,
                     modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -1631,20 +1631,20 @@ private fun BudgetCard(
                             color = safeGreen,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
                 ExpressiveWavyProgressBar(
                     progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
                     color = barColor,
-                    height = 14.dp,
+                    height = 16.dp,
                     wavy = status.alert != BudgetAlert.NONE,
                     animateWave = status.alert != BudgetAlert.NONE
                 )
                 if (status.alert != BudgetAlert.NONE) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(16.dp))
                     Surface(
                         color = if (status.alert == BudgetAlert.OVER) overBg else warningBg,
                         contentColor = if (status.alert == BudgetAlert.OVER) overContent else warningColor,
@@ -1652,11 +1652,11 @@ private fun BudgetCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                            modifier = Modifier.padding(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            TraceVectorIcon(kind = TraceIconKind.WARNING, size = 18.dp)
+                            TraceVectorIcon(kind = TraceIconKind.WARNING, size = 16.dp)
                             Text(
                                 when (status.alert) {
                                     BudgetAlert.WARNING ->
@@ -1723,7 +1723,7 @@ internal fun BudgetDialog(
                     )
                 }
             } else {
-                Spacer(Modifier.width(1.dp))
+                Spacer(Modifier.width(8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -1737,7 +1737,7 @@ internal fun BudgetDialog(
                             Money.parseRupeesToPaise(trimmed)?.let(onSave)
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Save") }
             }
         }
@@ -1778,13 +1778,13 @@ private fun TransactionRow(
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(categoryColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1792,10 +1792,10 @@ private fun TransactionRow(
                     initial,
                     color = categoryColor,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp
+                    fontSize = 16.sp
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     tx.merchant.ifBlank { "(no name)" },
@@ -1824,7 +1824,7 @@ private fun TransactionRow(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 "$sign${Money.formatPaise(tx.amountPaise)}",
                 style = MaterialTheme.typography.titleMedium,
@@ -1872,8 +1872,8 @@ private fun SummaryScreen(repository: TraceRepository) {
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1888,18 +1888,18 @@ private fun SummaryScreen(repository: TraceRepository) {
                     monthName,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = { monthOffset -= 1 },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         TraceVectorIcon(kind = TraceIconKind.BACK, size = 16.dp)
@@ -1912,10 +1912,10 @@ private fun SummaryScreen(repository: TraceRepository) {
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
                         alpha = if (monthOffset < 0) 1f else 0.45f
                     ),
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 18.dp)
+                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
                     }
                 }
             }
@@ -1930,7 +1930,7 @@ private fun SummaryScreen(repository: TraceRepository) {
             style = MaterialTheme.typography.bodyMedium
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard(
                 label = "Transactions",
                 value = summary.transactionCount.toString(),
@@ -1962,10 +1962,10 @@ private fun SummaryScreen(repository: TraceRepository) {
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("Where it went")
                     Text(
                         "No spending recorded this month yet. Add a transaction " +
@@ -1981,12 +1981,12 @@ private fun SummaryScreen(repository: TraceRepository) {
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     SectionLabel("Where it went")
                     summary.byCategory.forEach { spend ->
@@ -2002,7 +2002,7 @@ private fun SummaryScreen(repository: TraceRepository) {
                                         Modifier.size(8.dp).clip(CircleShape)
                                             .background(color)
                                     )
-                                    Spacer(Modifier.width(7.dp))
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         spend.category,
                                         fontWeight = FontWeight.Bold,
@@ -2016,14 +2016,14 @@ private fun SummaryScreen(repository: TraceRepository) {
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             val fraction = if (maxNet > 0) {
                                 (spend.netPaise.coerceAtLeast(0).toFloat() / maxNet)
                             } else 0f
                             ExpressiveWavyProgressBar(
                                 progress = fraction,
                                 color = color,
-                                height = 14.dp,
+                                height = 16.dp,
                                 wavy = true,
                                 animateWave = false
                             )
@@ -2059,12 +2059,12 @@ private fun SummaryScreen(repository: TraceRepository) {
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SectionLabel("Insights")
                     momPercent?.let { percent ->
@@ -2084,7 +2084,7 @@ private fun SummaryScreen(repository: TraceRepository) {
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)
+                                modifier = Modifier.padding(16.dp)
                             )
                         }
                     }
@@ -2158,7 +2158,7 @@ private fun SummaryScreen(repository: TraceRepository) {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -2222,12 +2222,12 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = modifier
     ) {
         Column(Modifier.padding(16.dp)) {
             SectionLabel(label)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(value, style = MaterialTheme.typography.titleLarge)
         }
     }
@@ -2348,8 +2348,8 @@ private fun AddEditScreen(
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (existing != null && existing.sourceBody.isNotBlank()) {
             val context = LocalContext.current
@@ -2357,7 +2357,7 @@ private fun AddEditScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -2378,7 +2378,7 @@ private fun AddEditScreen(
                             existing.sourceBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp)
+                            modifier = Modifier.padding(16.dp)
                         )
                     }
                     if (existing.source == "SMS" && existing.sourceSender.isNotBlank()) {
@@ -2405,12 +2405,12 @@ private fun AddEditScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     "Amount",
@@ -2452,7 +2452,7 @@ private fun AddEditScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (existing == null) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(100L, 250L, 500L, 1000L)) { quickRupees ->
                             CategoryChip(
                                 label = "+₹$quickRupees",
@@ -2484,7 +2484,7 @@ private fun AddEditScreen(
                     )
                 }
                 val dateStr = dayLabel(timestampMillis)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         CategoryChip(
                             label = "Today",
@@ -2566,12 +2566,12 @@ private fun AddEditScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SectionLabel("Type")
                 ExpressiveSegmentedRow(
@@ -2587,12 +2587,12 @@ private fun AddEditScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2607,8 +2607,8 @@ private fun AddEditScreen(
                     }
                 }
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     allCategories.forEach { option ->
                         CategoryChip(
@@ -2622,7 +2622,7 @@ private fun AddEditScreen(
                     }
                 }
                 if (managingCategories && customCategories.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         customCategories.forEach { custom ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2698,12 +2698,12 @@ private fun AddEditScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -2721,7 +2721,7 @@ private fun AddEditScreen(
                     )
                 }
                 AnimatedVisibility(visible = showOptionalExtras) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PixelTonalTextField(
                             value = note,
                             onValueChange = { note = it },
@@ -2737,8 +2737,8 @@ private fun AddEditScreen(
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(170.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .height(168.dp)
+                                    .clip(RoundedCornerShape(16.dp))
                             )
                         }
                         Row(
@@ -2747,16 +2747,16 @@ private fun AddEditScreen(
                         ) {
                             ExpressiveTonalPillButton(
                                 onClick = { receiptPicker.launch(arrayOf("image/*")) },
-                                modifier = Modifier.weight(1f).height(46.dp)
+                                modifier = Modifier.weight(1f).height(48.dp)
                             ) {
-                                TraceVectorIcon(kind = TraceIconKind.RECEIPT, size = 18.dp)
-                                Spacer(Modifier.width(6.dp))
+                                TraceVectorIcon(kind = TraceIconKind.RECEIPT, size = 16.dp)
+                                Spacer(Modifier.width(8.dp))
                                 Text(if (receiptUri.isBlank()) "Attach receipt" else "Change photo")
                             }
                             if (receiptUri.isNotBlank()) {
                                 ExpressiveDangerTonalButton(
                                     onClick = { receiptUri = "" },
-                                    modifier = Modifier.height(46.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) { Text("Remove") }
                             }
                         }
@@ -2821,7 +2821,7 @@ private fun AddEditScreen(
                     onDone()
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(54.dp)
+            modifier = Modifier.fillMaxWidth().height(56.dp)
         ) { Text(if (existing == null) "Save expense" else "Save changes") }
 
         ExpressiveOutlinedPillButton(
@@ -2834,7 +2834,7 @@ private fun AddEditScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -2850,8 +2850,8 @@ private fun AddEditScreen(
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        TraceVectorIcon(kind = TraceIconKind.SPLIT, size = 18.dp)
-                        Spacer(Modifier.width(7.dp))
+                        TraceVectorIcon(kind = TraceIconKind.SPLIT, size = 16.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text("Unmerge duplicates (${existing.mergedCount})")
                     }
                     Text(
@@ -2870,12 +2870,12 @@ private fun AddEditScreen(
                 onClick = { confirmDelete = true },
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                TraceVectorIcon(kind = TraceIconKind.DELETE, size = 18.dp)
-                Spacer(Modifier.width(7.dp))
+                TraceVectorIcon(kind = TraceIconKind.DELETE, size = 16.dp)
+                Spacer(Modifier.width(8.dp))
                 Text("Delete this transaction")
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
     }
 
     if (renamingCategory != null) {
@@ -2891,7 +2891,7 @@ private fun AddEditScreen(
                 placeholder = "Category name",
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -2936,7 +2936,7 @@ private fun AddEditScreen(
                             onDone()
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Delete") }
             }
         }

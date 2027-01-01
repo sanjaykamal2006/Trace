@@ -88,7 +88,7 @@ fun ExpressivePillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -109,7 +109,7 @@ fun ExpressiveOutlinedPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -132,7 +132,7 @@ fun ExpressiveTonalPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -155,7 +155,7 @@ fun ExpressiveDangerTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -182,7 +182,7 @@ fun ExpressiveWavyProgressBar(
     color: Color,
     modifier: Modifier = Modifier,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    height: Dp = 14.dp,
+    height: Dp = 16.dp,
     wavy: Boolean = true,
     animateWave: Boolean = true
 ) {
@@ -211,7 +211,7 @@ fun ExpressiveWavyProgressBar(
 @Composable
 fun ExpressiveMorphingLoader(
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer
 ) {
@@ -320,7 +320,7 @@ fun <T> ExpressiveSegmentedRow(
                     checkedContainerColor = MaterialTheme.colorScheme.primary,
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary
                 ),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 modifier = Modifier
                     .weight(1f)
                     .semantics { role = Role.RadioButton }
@@ -351,7 +351,7 @@ fun ExpressiveQuickActionTile(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (pressed) 14.dp else 20.dp,
+        targetValue = if (pressed) 16.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "tileCorner"
     )
@@ -364,9 +364,9 @@ fun ExpressiveQuickActionTile(
         contentColor = contentColor
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             icon()
             Text(
@@ -444,13 +444,13 @@ fun segmentedShape(index: Int, count: Int): RoundedCornerShape = when {
     count <= 1 -> RoundedCornerShape(24.dp)
     index == 0 -> RoundedCornerShape(
         topStart = 24.dp, topEnd = 24.dp,
-        bottomStart = 6.dp, bottomEnd = 6.dp
+        bottomStart = 8.dp, bottomEnd = 8.dp
     )
     index == count - 1 -> RoundedCornerShape(
-        topStart = 6.dp, topEnd = 6.dp,
+        topStart = 8.dp, topEnd = 8.dp,
         bottomStart = 24.dp, bottomEnd = 24.dp
     )
-    else -> RoundedCornerShape(6.dp)
+    else -> RoundedCornerShape(8.dp)
 }
 
 @Composable
@@ -464,12 +464,12 @@ fun PixelPrefRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     if (danger) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -478,7 +478,7 @@ fun PixelPrefRow(
         ) {
             TraceVectorIcon(
                 kind = icon,
-                size = 22.dp,
+                size = 24.dp,
                 tint = if (danger) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -491,7 +491,7 @@ fun PixelPrefRow(
                 else MaterialTheme.colorScheme.onSurface
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
@@ -516,11 +516,11 @@ fun PixelBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 14.dp)
+                    .padding(top = 16.dp, bottom = 16.dp)
                     .width(32.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(50))
@@ -532,18 +532,18 @@ fun PixelBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             content()
         }
     }
@@ -615,7 +615,7 @@ private fun pathStringFor(kind: TraceIconKind, filled: Boolean): String = when (
 fun TraceVectorIcon(
     kind: TraceIconKind,
     modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
+    size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
     filled: Boolean = false
 ) {

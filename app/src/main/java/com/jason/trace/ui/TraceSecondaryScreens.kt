@@ -123,7 +123,7 @@ internal fun ReviewScreen(
     val pending by repository.pendingReview.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(
             "Trace couldn't read these messages, so it kept them instead " +
                 "of dropping them. Tap \"Add manually\" to enter one by hand, " +
@@ -131,22 +131,22 @@ internal fun ReviewScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         if (pending.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 28.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ExpressivePolygonBadge(size = 76.dp, vertices = 8) {
-                        TraceVectorIcon(kind = TraceIconKind.CHECK, size = 30.dp)
+                    ExpressivePolygonBadge(size = 72.dp, vertices = 8) {
+                        TraceVectorIcon(kind = TraceIconKind.CHECK, size = 32.dp)
                     }
                     Text("All caught up", style = MaterialTheme.typography.titleLarge)
                     Text(
@@ -159,7 +159,7 @@ internal fun ReviewScreen(
             }
         }
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.weight(1f)
         ) {
             items(pending, key = { it.id }) { item ->
@@ -169,12 +169,12 @@ internal fun ReviewScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -190,7 +190,7 @@ internal fun ReviewScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                             Text(
@@ -207,21 +207,21 @@ internal fun ReviewScreen(
                             Text(
                                 item.body,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(12.dp)
+                                modifier = Modifier.padding(16.dp)
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressivePillButton(
                                 onClick = { onAddManually(item) },
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                             ) { Text("Add manually") }
                             ExpressiveOutlinedPillButton(
                                 onClick = {
                                     scope.launch { repository.markUnparsedIgnored(item.id) }
                                 },
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                             ) { Text("Ignore") }
                         }
                     }
@@ -233,7 +233,7 @@ internal fun ReviewScreen(
             onClick = onBack,
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) { Text("Back to Home") }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -276,11 +276,11 @@ internal fun RestrictedSettingsSheet(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("1. Tap Open App Info below.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -288,7 +288,7 @@ internal fun RestrictedSettingsSheet(
                 Text("3. Confirm your screen lock/fingerprint, come back here, and tap Retry.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         ExpressivePillButton(
             onClick = onOpenAppInfo,
             modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -553,12 +553,12 @@ internal fun AboutScreen(
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         ProfileCard(repository)
 
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             SectionLabel("Appearance")
         }
         Surface(
@@ -567,8 +567,8 @@ internal fun AboutScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PixelPrefRow(
                     icon = TraceIconKind.PALETTE,
@@ -585,7 +585,7 @@ internal fun AboutScreen(
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -605,8 +605,8 @@ internal fun AboutScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
             SectionLabel("Settings & tools")
         }
         val captureSummary = buildString {
@@ -622,7 +622,7 @@ internal fun AboutScreen(
         val securitySummary =
             "Alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = segmentedShape(0, 4),
@@ -631,7 +631,7 @@ internal fun AboutScreen(
                     .clip(segmentedShape(0, 4))
                     .clickable { showTrackingSheet = true }
             ) {
-                Box(Modifier.padding(14.dp)) {
+                Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SMS,
                         title = "Capture & auto-tracking",
@@ -639,7 +639,7 @@ internal fun AboutScreen(
                         trailing = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (pendingReviewCount > 0) {
                                     Surface(
@@ -651,13 +651,13 @@ internal fun AboutScreen(
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
                                 TraceVectorIcon(
                                     kind = TraceIconKind.CHEVRON_RIGHT,
-                                    size = 20.dp,
+                                    size = 24.dp,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -674,7 +674,7 @@ internal fun AboutScreen(
                     .clip(segmentedShape(1, 4))
                     .clickable { showDataSheet = true }
             ) {
-                Box(Modifier.padding(14.dp)) {
+                Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.UPLOAD_FILE,
                         title = "Statements, backups & data",
@@ -687,7 +687,7 @@ internal fun AboutScreen(
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
+                                size = 24.dp,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -703,7 +703,7 @@ internal fun AboutScreen(
                     .clip(segmentedShape(2, 4))
                     .clickable { showSecuritySheet = true }
             ) {
-                Box(Modifier.padding(14.dp)) {
+                Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.LOCK,
                         title = "Alerts, battery & app lock",
@@ -711,7 +711,7 @@ internal fun AboutScreen(
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
+                                size = 24.dp,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -727,7 +727,7 @@ internal fun AboutScreen(
                     .clip(segmentedShape(3, 4))
                     .clickable { onOpenGuide() }
             ) {
-                Box(Modifier.padding(14.dp)) {
+                Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SHIELD,
                         title = "App tour & quick setup",
@@ -735,7 +735,7 @@ internal fun AboutScreen(
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
+                                size = 24.dp,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -745,13 +745,13 @@ internal fun AboutScreen(
         }
 
         if (importState is ImportState.Running) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 4.dp)
             ) {
-                ExpressiveMorphingLoader(size = 34.dp)
+                ExpressiveMorphingLoader(size = 32.dp)
                 Text(
                     "Importing SMS… ${importState.checked} checked so far.",
                     style = MaterialTheme.typography.bodySmall,
@@ -761,13 +761,13 @@ internal fun AboutScreen(
         }
 
         if (backupBusy) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 4.dp)
             ) {
-                ExpressiveMorphingLoader(size = 34.dp)
+                ExpressiveMorphingLoader(size = 32.dp)
                 Text("Encrypting / decrypting backup…", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -781,13 +781,13 @@ internal fun AboutScreen(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(24.dp))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = segmentedShape(0, 1),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(Modifier.padding(14.dp)) {
+            Box(Modifier.padding(16.dp)) {
                 PixelPrefRow(
                     icon = TraceIconKind.SHIELD,
                     title = "Trace · Local-first APK",
@@ -807,16 +807,16 @@ internal fun AboutScreen(
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         PixelPrefRow(
                             icon = TraceIconKind.SMS,
@@ -832,11 +832,11 @@ internal fun AboutScreen(
                                 ExpressivePillButton(
                                     onClick = onEnableAutoTracking,
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(vertical = 10.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                                 ) { Text("Enable SMS") }
                                 ExpressiveOutlinedPillButton(
                                     onClick = { onOpenRestrictedGuide("SMS tracking") },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                                 ) { Text("Restricted?") }
                             }
                             if (smsBlockedHint) {
@@ -849,9 +849,9 @@ internal fun AboutScreen(
                             if (importState is ImportState.Running) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ExpressiveMorphingLoader(size = 34.dp)
+                                    ExpressiveMorphingLoader(size = 32.dp)
                                     Text(
                                         "Checking… ${importState.checked} messages",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -882,11 +882,11 @@ internal fun AboutScreen(
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -902,7 +902,7 @@ internal fun AboutScreen(
                                 trailing = {
                                     TraceVectorIcon(
                                         kind = TraceIconKind.CHEVRON_RIGHT,
-                                        size = 20.dp,
+                                        size = 24.dp,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -942,16 +942,16 @@ internal fun AboutScreen(
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable {
                             showTrackingSheet = false
                             showEmailInboxesSheet = true
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.MAIL,
                             title = "Email bank sync (IMAP)",
@@ -960,7 +960,7 @@ internal fun AboutScreen(
                             trailing = {
                                 TraceVectorIcon(
                                     kind = TraceIconKind.CHEVRON_RIGHT,
-                                    size = 20.dp,
+                                    size = 24.dp,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -972,16 +972,16 @@ internal fun AboutScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .clickable {
                                 showTrackingSheet = false
                                 onOpenReview()
                             }
                     ) {
-                        Box(Modifier.padding(14.dp)) {
+                        Box(Modifier.padding(16.dp)) {
                             PixelPrefRow(
                                 icon = TraceIconKind.REVIEW,
                                 title = "Review queue ($pendingReviewCount)",
@@ -1002,7 +1002,7 @@ internal fun AboutScreen(
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1015,7 +1015,7 @@ internal fun AboutScreen(
                             csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*"))
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.UPLOAD_FILE,
                             title = "Import statement (CSV / Excel / PDF)",
@@ -1035,7 +1035,7 @@ internal fun AboutScreen(
                             csvExportLauncher.launch("trace-expenses-$stamp.csv")
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.DOWNLOAD,
                             title = "Export CSV (${transactions.size})",
@@ -1054,7 +1054,7 @@ internal fun AboutScreen(
                             showExportPassword = true
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.BACKUP,
                             title = "Export encrypted backup",
@@ -1075,7 +1075,7 @@ internal fun AboutScreen(
                             backupRestoreLauncher.launch(arrayOf("*/*"))
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.RESTORE,
                             title = "Restore from .tracebackup file",
@@ -1097,7 +1097,7 @@ internal fun AboutScreen(
                             } else mod
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.BACKUP,
                             title = "Auto daily backup",
@@ -1148,7 +1148,7 @@ internal fun AboutScreen(
                             confirmClear = true
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.DELETE,
                             title = "Delete all transactions",
@@ -1166,13 +1166,13 @@ internal fun AboutScreen(
             onDismissRequest = { showSecuritySheet = false },
             title = "Alerts, battery & app lock"
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = segmentedShape(0, 3),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.NOTIFICATIONS,
                             title = "Budget alerts",
@@ -1197,7 +1197,7 @@ internal fun AboutScreen(
                     shape = segmentedShape(1, 3),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.FINGERPRINT,
                             title = "App lock & Recents privacy",
@@ -1231,7 +1231,7 @@ internal fun AboutScreen(
                             }
                         }
                 ) {
-                    Box(Modifier.padding(14.dp)) {
+                    Box(Modifier.padding(16.dp)) {
                         PixelPrefRow(
                             icon = TraceIconKind.SHIELD,
                             title = "Background reliability",
@@ -1240,7 +1240,7 @@ internal fun AboutScreen(
                             trailing = {
                                 TraceVectorIcon(
                                     kind = TraceIconKind.CHEVRON_RIGHT,
-                                    size = 20.dp,
+                                    size = 24.dp,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1390,7 +1390,7 @@ internal fun AboutScreen(
                             )
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Restore") }
             }
         }
@@ -1417,7 +1417,7 @@ internal fun AboutScreen(
                             Toast.makeText(context, "All transactions deleted", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Delete all") }
             }
         }
@@ -1507,7 +1507,7 @@ internal fun AboutScreen(
                                 )
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Replace") }
             }
         }
@@ -1577,7 +1577,7 @@ private fun PasswordDialog(
             ExpressivePillButton(
                 onClick = { onConfirm(password) },
                 enabled = valid,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
             ) { Text(confirmLabel) }
         }
     }
@@ -1608,8 +1608,8 @@ internal fun SplitsScreen(repository: TraceRepository) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Text("Split a bill", style = MaterialTheme.typography.headlineMedium)
@@ -1624,7 +1624,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
         if (balances.isNotEmpty()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1654,7 +1654,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -1665,14 +1665,14 @@ internal fun SplitsScreen(repository: TraceRepository) {
         }
         item {
             Card(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PixelTonalTextField(
                         value = title,
@@ -1731,7 +1731,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                         )
                     }
                     if (addAsExpense) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(Categories.builtIn.filter { it != Categories.UNCATEGORISED }) { cat ->
                                 CategoryChip(
                                     label = cat,
@@ -1834,14 +1834,14 @@ internal fun SplitsScreen(repository: TraceRepository) {
         items(splits, key = { it.id }) { split ->
             val splitShares = shares.filter { it.splitId == split.id }
             Card(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1871,7 +1871,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                             )
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         splitShares.forEachIndexed { index, share ->
                             val rowShape = segmentedShape(index, splitShares.size)
                             Surface(
@@ -1882,7 +1882,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1893,7 +1893,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                         fontWeight = FontWeight.SemiBold,
                                         textDecoration = if (share.settled) TextDecoration.LineThrough else null,
                                         color = if (share.settled) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         }
@@ -1906,7 +1906,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                             }
                                         },
                                         leadingIcon = if (share.settled) {
-                                            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 14.dp) }
+                                            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 16.dp) }
                                         } else null,
                                         shape = RoundedCornerShape(50),
                                         colors = FilterChipDefaults.filterChipColors(
@@ -1950,9 +1950,9 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ExpressivePolygonBadge(size = 80.dp, vertices = 8) {
-            TraceVectorIcon(kind = TraceIconKind.LOCK, size = 30.dp)
+            TraceVectorIcon(kind = TraceIconKind.LOCK, size = 32.dp)
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Trace", style = MaterialTheme.typography.displayLarge)
             Text(
@@ -1961,7 +1961,7 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             "Locked. Unlock with your fingerprint or screen lock to " +
                 "see your expenses.",
@@ -1971,7 +1971,7 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
             modifier = Modifier.widthIn(max = 280.dp)
         )
         error?.let {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 it,
                 color = MaterialTheme.colorScheme.error,
@@ -1979,10 +1979,10 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         ExpressivePillButton(
             onClick = onUnlock,
-            modifier = Modifier.widthIn(max = 250.dp).fillMaxWidth().height(54.dp)
+            modifier = Modifier.widthIn(max = 248.dp).fillMaxWidth().height(56.dp)
         ) {
             Text("Unlock")
         }
@@ -2039,19 +2039,19 @@ private fun ProfileCard(repository: TraceRepository) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (bitmap != null) {
                 Box(
-                    modifier = Modifier.size(62.dp)
+                    modifier = Modifier.size(64.dp)
                         .clip(CircleShape)
                         .clickable { photoPicker.launch(arrayOf("image/*")) },
                     contentAlignment = Alignment.Center
@@ -2065,7 +2065,7 @@ private fun ProfileCard(repository: TraceRepository) {
                 }
             } else {
                 ExpressivePolygonBadge(
-                    size = 62.dp,
+                    size = 64.dp,
                     vertices = 10,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2077,7 +2077,7 @@ private fun ProfileCard(repository: TraceRepository) {
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     name?.ifBlank { null } ?: "Your name",
                     style = MaterialTheme.typography.titleMedium,
@@ -2091,7 +2091,7 @@ private fun ProfileCard(repository: TraceRepository) {
             }
             ExpressiveTonalPillButton(
                 onClick = { editing = true },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 TraceVectorIcon(kind = TraceIconKind.EDIT, size = 16.dp)
                 Spacer(Modifier.width(4.dp))
@@ -2117,7 +2117,7 @@ private fun ProfileCard(repository: TraceRepository) {
                 placeholder = "Your name",
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 "Bio",
                 style = MaterialTheme.typography.bodySmall,
@@ -2148,7 +2148,7 @@ private fun ProfileCard(repository: TraceRepository) {
                         }
                         editing = false
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Save") }
             }
         }
@@ -2178,10 +2178,10 @@ internal fun EmailInboxesSheet(
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (accounts.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     accounts.forEachIndexed { idx, acct ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2189,7 +2189,7 @@ internal fun EmailInboxesSheet(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -2217,13 +2217,14 @@ internal fun EmailInboxesSheet(
                 ExpressiveTonalPillButton(
                     onClick = onSyncNow,
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) { Text("Sync all inboxes now") }
             }
 
+            Spacer(Modifier.height(8.dp))
             SectionLabel("Add inbox")
             androidx.compose.foundation.lazy.LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(EmailPresets.all) { preset ->
                     FilterChip(
@@ -2289,7 +2290,7 @@ internal fun EmailInboxesSheet(
             if (busy) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ExpressiveMorphingLoader(size = 32.dp)
                     Text(
@@ -2301,14 +2302,14 @@ internal fun EmailInboxesSheet(
             } else if (!status.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         status,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(10.dp)
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -2336,7 +2337,7 @@ internal fun EmailInboxesSheet(
                         )
                     },
                     enabled = !busy && email.contains("@") && password.isNotBlank() && resolvedHost.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) { Text("Test & add") }
             }
         }
