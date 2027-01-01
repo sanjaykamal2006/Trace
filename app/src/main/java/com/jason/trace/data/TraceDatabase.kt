@@ -485,8 +485,26 @@ class TraceRepository(
         notifyWidget()
     }
 
-    suspend fun deleteMergedChildren(parentId: Long) {
+    suspend fun deleteMergedChildren(parentId: Long, deletedReceiptUri: String = "") {
         dao.deleteMergedChildren(parentId)
+        deleteLocalReceiptIfUnused(deletedReceiptUri)
+    }
+
+    private suspend fun deleteLocalReceiptIfUnused(uriStr: String) {
+        val ctx = appContext ?: return
+        if (uriStr.isBlank()) return
+        val inUse = dao.getAllTransactions().any { it.receiptUri == uriStr }
+        if (inUse) return
+        runCatching {
+            val uri = android.net.Uri.parse(uriStr)
+            if (uri.scheme == "file" && uri.path != null) {
+                val file = java.io.File(uri.path!!)
+                val receiptsDir = java.io.File(ctx.filesDir, "receipts")
+                if (file.exists() && file.canonicalPath.startsWith(receiptsDir.canonicalPath)) {
+                    file.delete()
+                }
+            }
+        }
     }
 
     suspend fun clearAllTransactions() {
@@ -1303,6 +1321,26 @@ class TraceRepository(
             }
         )
         notifyWidget()
+        appContext?.let { ctx ->
+            val settingsMap = restoredSettings.associate { it.key to it.value }
+            ctx.getSharedPreferences(
+                com.jason.trace.notifications.PaymentNotificationListener.PREFS_FAST_FLAGS,
+                Context.MODE_PRIVATE
+            ).edit().putBoolean(
+                com.jason.trace.notifications.PaymentNotificationListener.KEY_EMAIL_NOTIF_CACHED,
+                settingsMap[TraceDatabase.KEY_EMAIL_NOTIFICATIONS] == "true"
+            ).apply()
+            val hasImap = com.jason.trace.core.ImapConfigCodec
+                .decode(settingsMap[TraceDatabase.KEY_IMAP_ACCOUNTS])
+                .isNotEmpty()
+            runCatching {
+                com.jason.trace.email.EmailSyncWorker.scheduleOrCancel(ctx, hasImap)
+                com.jason.trace.backup.AutoBackupWorker.scheduleOrCancel(
+                    ctx,
+                    settingsMap[TraceDatabase.KEY_AUTO_BACKUP_ENABLED] == "true"
+                )
+            }
+        }
     }
 }
 

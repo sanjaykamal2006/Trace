@@ -631,7 +631,7 @@ fun TraceApp(repository: TraceRepository) {
                                         if (result == SnackbarResult.ActionPerformed) {
                                             repository.addTransaction(deleted)
                                         } else {
-                                            repository.deleteMergedChildren(deleted.id)
+                                            repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
                                         }
                                     }
                                 },
