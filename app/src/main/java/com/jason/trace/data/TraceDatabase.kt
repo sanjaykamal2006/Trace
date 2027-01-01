@@ -509,6 +509,11 @@ class TraceRepository(
 
     suspend fun clearAllTransactions() {
         dao.deleteAllTransactions()
+        appContext?.let { ctx ->
+            runCatching {
+                java.io.File(ctx.filesDir, "receipts").deleteRecursively()
+            }
+        }
         notifyWidget()
     }
 

@@ -278,7 +278,7 @@ internal fun AboutScreen(
     var emailSyncBusy by remember { mutableStateOf(false) }
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    suspend fun reloadSettings() {
         alertsOn = repository.isBudgetAlertsEnabled()
         emailNotifOn = repository.isEmailNotificationsEnabled()
         autoBackupOn = repository.isAutoBackupEnabled()
@@ -286,6 +286,10 @@ internal fun AboutScreen(
         lastBackupAt = repository.lastBackupAt()
         lastAutoBackupAt = repository.lastAutoBackupAt()
         hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
+    }
+
+    LaunchedEffect(Unit) {
+        reloadSettings()
         backupLoaded = true
     }
 
@@ -1203,7 +1207,10 @@ internal fun AboutScreen(
                             }
                             backupBusy = false
                             res.fold(
-                                onSuccess = { n -> backupMessage = "Restored $n transactions from local snapshot." },
+                                onSuccess = { n ->
+                                    reloadSettings()
+                                    backupMessage = "Restored $n transactions from local snapshot."
+                                },
                                 onFailure = { e -> backupMessage = e.message ?: "Restore failed." }
                             )
                         }
@@ -1315,6 +1322,7 @@ internal fun AboutScreen(
                             runCatching { repository.restoreBackupData(data) }
                                 .fold(
                                     onSuccess = {
+                                        reloadSettings()
                                         backupMessage =
                                             "Restored ${data.transactions.size} transactions cleanly."
                                     },
