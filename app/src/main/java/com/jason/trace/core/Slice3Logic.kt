@@ -129,6 +129,45 @@ object TransactionFilter {
         val customPresent = (present - Categories.builtIn.toSet()).sorted()
         return builtInPresent + customPresent
     }
+
+    data class YearMonthKey(val year: Int, val month: Int) : Comparable<YearMonthKey> {
+        override fun compareTo(other: YearMonthKey): Int =
+            if (year != other.year) year.compareTo(other.year) else month.compareTo(other.month)
+    }
+
+    /** Exact [startInclusive, endExclusive) millis for a calendar month (1..12). */
+    fun monthBounds(
+        year: Int,
+        month: Int,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> {
+        val start = Calendar.getInstance(timeZone).apply {
+            set(year, month - 1, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        return start.timeInMillis to end.timeInMillis
+    }
+
+    /**
+     * All calendar months present in [transactions], always including the
+     * current month, ordered newest first (e.g. Jan 2027, Dec 2026, Nov 2026).
+     */
+    fun monthsPresent(
+        transactions: List<TxSnapshot>,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): List<YearMonthKey> {
+        val set = linkedSetOf<YearMonthKey>()
+        val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        set += YearMonthKey(nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH) + 1)
+        val cal = Calendar.getInstance(timeZone)
+        for (tx in transactions) {
+            cal.timeInMillis = tx.timestampMillis
+            set += YearMonthKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+        }
+        return set.sortedDescending()
+    }
 }
 
 // ---------------------------------------------------------------- Monthly summary

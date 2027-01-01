@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.jason.trace.backup.AutoBackupWorker
@@ -235,7 +237,73 @@ internal fun ReviewScreen(
     }
 }
 
-// ---------------------------------------------------------------- Profile / Settings
+// ---------------------------------------------------------------- Profile / Settings + Helpers
+
+internal fun hasSmsPermissions(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
+        PackageManager.PERMISSION_GRANTED &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) ==
+        PackageManager.PERMISSION_GRANTED
+
+internal fun hasNotificationAccess(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+internal fun openAppInfoSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        )
+    }
+}
+
+internal fun openNotificationListenerSettings(context: Context) {
+    runCatching {
+        context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+    }
+}
+
+@Composable
+internal fun RestrictedSettingsSheet(
+    featureName: String,
+    onOpenAppInfo: () -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    PixelBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Allow restricted settings",
+        subtitle = "Android locks $featureName for sideloaded APKs installed outside Play Store until unlocked once."
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("1. Tap Open App Info below.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("2. Tap the top-right ⋮ menu → Allow restricted settings.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("3. Confirm your screen lock/fingerprint, come back here, and tap Retry.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        ExpressivePillButton(
+            onClick = onOpenAppInfo,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) { Text("Open Trace App Info") }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) { Text("Close") }
+            Spacer(Modifier.width(8.dp))
+            ExpressiveTonalPillButton(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}
 
 @Composable
 internal fun AboutScreen(
@@ -243,9 +311,12 @@ internal fun AboutScreen(
     autoTrackingEnabled: Boolean?,
     pendingReviewCount: Int,
     importState: ImportState?,
+    smsBlockedHint: Boolean = false,
     onEnableAutoTracking: () -> Unit,
     onImportSms: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenRestrictedGuide: (String) -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     appLockEnabled: Boolean,
     onToggleAppLock: (Boolean) -> Unit
 ) {
@@ -275,6 +346,9 @@ internal fun AboutScreen(
     var autoBackupOn by remember { mutableStateOf(false) }
     var imapAccounts by remember { mutableStateOf<List<ImapAccount>>(emptyList()) }
     var showEmailInboxesSheet by remember { mutableStateOf(false) }
+    var showTrackingSheet by remember { mutableStateOf(false) }
+    var showDataSheet by remember { mutableStateOf(false) }
+    var showSecuritySheet by remember { mutableStateOf(false) }
     var emailSyncBusy by remember { mutableStateOf(false) }
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
@@ -509,248 +583,62 @@ internal fun AboutScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-            SectionLabel("Auto-tracking")
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            SectionLabel("Settings & tools")
         }
-        val autoCount = if (pendingReviewCount > 0) 5 else 4
+        val captureSummary = buildString {
+            append(if (autoTrackingEnabled == true) "SMS On" else "SMS Off")
+            append(" · ")
+            append(if (listenerOn) "Notifs On" else "Notifs Off")
+            if (imapAccounts.isNotEmpty()) append(" · ${imapAccounts.size} inbox")
+        }
+        val dataSummary = buildString {
+            append("PDF, Excel & CSV · ${transactions.size} txns")
+            if (autoBackupOn) append(" · Auto snapshot on")
+        }
+        val securitySummary =
+            "Alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
+
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, autoCount),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.SMS,
-                        title = "Bank & UPI SMS parser",
-                        subtitle = when (autoTrackingEnabled) {
-                            true -> "Status: On — reads payment alerts on-device"
-                            false -> "Status: Off — manual entry only"
-                            null -> "Not set yet — manual entry until enabled"
-                        }
-                    )
-                    if (autoTrackingEnabled != true) {
-                        ExpressivePillButton(
-                            onClick = onEnableAutoTracking,
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("Enable auto-tracking") }
-                    } else {
-                        when (val state = importState) {
-                            is ImportState.Running -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    ExpressiveMorphingLoader(size = 40.dp)
-                                    Text(
-                                        "Importing… ${state.checked} messages checked so far.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            else -> {
-                                ExpressiveTonalPillButton(
-                                    onClick = onImportSms,
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                                ) { Text("Import last 90 days of SMS") }
-                                TextButton(
-                                    onClick = {
-                                        scope.launch { repository.setAutoTrackingEnabled(false) }
-                                    },
-                                    modifier = Modifier.align(Alignment.End)
-                                ) { Text("Pause SMS auto-tracking") }
-                            }
-                        }
-                        if (importState is ImportState.Done) {
-                            val state = importState
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "Checked ${state.result.checked} · " +
-                                        "Imported ${state.result.imported} · " +
-                                        "Merged ${state.result.merged} · " +
-                                        "Needs review ${state.result.needsReview} · " +
-                                        "Ignored ${state.result.ignored}" +
-                                        (if (state.result.topReviewSenders.isNotEmpty()) {
-                                            "\nReview senders: " + state.result.topReviewSenders
-                                                .joinToString(", ") { "${it.first} (${it.second})" }
-                                        } else "") +
-                                        (if (state.result.topIgnoredSenders.isNotEmpty()) {
-                                            "\nTop ignored: " + state.result.topIgnoredSenders
-                                                .joinToString(", ") { "${it.first} (${it.second})" }
-                                        } else ""),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(11.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, autoCount),
+                shape = segmentedShape(0, 4),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(1, autoCount))
-                    .clickable {
-                        context.startActivity(
-                            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                        )
-                    }
+                    .clip(segmentedShape(0, 4))
+                    .clickable { showTrackingSheet = true }
             ) {
                 Box(Modifier.padding(14.dp)) {
                     PixelPrefRow(
-                        icon = TraceIconKind.NOTIFICATIONS,
-                        title = "Payment notifications",
-                        subtitle = if (listenerOn) {
-                            "Status: On — catches GPay, PhonePe & Paytm alerts"
-                        } else {
-                            "Status: Off — optional extra for payment app alerts"
-                        },
+                        icon = TraceIconKind.SMS,
+                        title = "Capture & auto-tracking",
+                        subtitle = captureSummary,
                         trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(2, autoCount),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.MAIL,
-                        title = "Mail app notifications",
-                        subtitle = if (emailNotifOn) {
-                            "Status: On — reads bank alerts from Gmail / Outlook / Mail notifications"
-                        } else {
-                            "Status: Off — optional fallback for sub-₹500 email alerts"
-                        },
-                        trailing = {
-                            PixelSwitch(
-                                checked = emailNotifOn,
-                                onCheckedChange = { enabled ->
-                                    emailNotifOn = enabled
-                                    scope.launch { repository.setEmailNotificationsEnabled(enabled) }
-                                    if (enabled && !listenerOn) {
-                                        context.startActivity(
-                                            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (pendingReviewCount > 0) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            "$pendingReviewCount review",
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
                                 }
-                            )
-                        }
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(3, autoCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(3, autoCount))
-                    .clickable { showEmailInboxesSheet = true }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.MAIL,
-                        title = "Email bank sync (IMAP)",
-                        subtitle = if (imapAccounts.isEmpty()) {
-                            "0 inboxes · Sync Gmail, Outlook or Yahoo directly on-device"
-                        } else {
-                            "${imapAccounts.size} inbox(es) configured · Syncs sub-₹500 alerts every 15m"
-                        },
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (pendingReviewCount > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = segmentedShape(4, autoCount),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(segmentedShape(4, autoCount))
-                        .clickable { onOpenReview() }
-                ) {
-                    Box(Modifier.padding(14.dp)) {
-                        PixelPrefRow(
-                            icon = TraceIconKind.REVIEW,
-                            title = "Review queue",
-                            subtitle = "$pendingReviewCount unparsed SMS waiting for review",
-                            trailing = {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        pendingReviewCount.toString(),
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
+                                TraceVectorIcon(
+                                    kind = TraceIconKind.CHEVRON_RIGHT,
+                                    size = 20.dp,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-            SectionLabel("Your data")
-        }
-        val dataCount = if (backupOverdue) 7 else 6
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, dataCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(0, dataCount))
-                    .clickable {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        csvExportLauncher.launch("trace-expenses-$stamp.csv")
-                    }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.DOWNLOAD,
-                        title = "Export CSV (${transactions.size})",
-                        subtitle = "No account, no cloud, no analytics, no ads",
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     )
                 }
@@ -758,177 +646,22 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, dataCount),
+                shape = segmentedShape(1, 4),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(1, dataCount))
-                    .clickable {
-                        csvImportLauncher.launch(
-                            arrayOf("text/csv", "text/comma-separated-values", "*/*")
-                        )
-                    }
+                    .clip(segmentedShape(1, 4))
+                    .clickable { showDataSheet = true }
             ) {
                 Box(Modifier.padding(14.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.UPLOAD_FILE,
-                        title = "Import statement (CSV / Excel / PDF)",
-                        subtitle = "Supports CSV, XLSX, XLS & password-protected PDFs",
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(2, dataCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(2, dataCount))
-                    .clickable(enabled = !backupBusy) { showExportPassword = true }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.BACKUP,
-                        title = "Export encrypted backup",
-                        subtitle = "Password-protected .tracebackup archive",
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(3, dataCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(3, dataCount))
-                    .clickable(enabled = !backupBusy) {
-                        backupRestoreLauncher.launch(arrayOf("*/*"))
-                    }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.RESTORE,
-                        title = "Restore from backup",
-                        subtitle = "Decrypt and replace local SQLCipher database",
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(4, dataCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .let { mod ->
-                        if (hasLocalAutoSnapshot) {
-                            mod.clip(segmentedShape(4, dataCount))
-                                .clickable { confirmAutoRestore = true }
-                        } else mod
-                    }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.BACKUP,
-                        title = "Auto daily backup",
-                        subtitle = buildString {
-                            if (autoBackupOn) {
-                                append("Local daily encrypted snapshot on this phone")
-                            } else {
-                                append("Schedule an automatic daily encrypted .tracebackup")
-                            }
-                            if (hasLocalAutoSnapshot) {
-                                val whenText = lastAutoBackupAt?.let {
-                                    SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH).format(Date(it))
-                                } ?: "available"
-                                append(" · Tap to restore snapshot ($whenText)")
-                            }
+                        title = "Statements, backups & data",
+                        subtitle = if (backupOverdue) {
+                            "Backup recommended — tap to export .tracebackup"
+                        } else {
+                            dataSummary
                         },
-                        trailing = {
-                            PixelSwitch(
-                                checked = autoBackupOn,
-                                onCheckedChange = { enabled ->
-                                    autoBackupOn = enabled
-                                    scope.launch {
-                                        repository.setAutoBackupEnabled(enabled)
-                                        AutoBackupWorker.scheduleOrCancel(context, enabled)
-                                        if (enabled) {
-                                            withContext(Dispatchers.IO) {
-                                                AutoBackupWorker.runNow(context, repository)
-                                            }
-                                            lastAutoBackupAt = System.currentTimeMillis()
-                                            hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
-                                            Toast.makeText(
-                                                context,
-                                                "Auto backup enabled & local snapshot saved",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (backupOverdue) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = segmentedShape(5, dataCount),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(Modifier.padding(14.dp)) {
-                        PixelPrefRow(
-                            icon = TraceIconKind.WARNING,
-                            title = if (lastBackupAt == null) "Backup recommended"
-                            else "Backup overdue",
-                            subtitle = if (lastBackupAt == null) {
-                                "Export an encrypted .tracebackup so a lost phone doesn't mean lost history."
-                            } else {
-                                "Your last encrypted backup is over 30 days old — export a fresh one."
-                            },
-                            danger = true
-                        )
-                    }
-                }
-            }
-
-            val deleteIdx = if (backupOverdue) 6 else 5
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(deleteIdx, dataCount),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(deleteIdx, dataCount))
-                    .clickable { confirmClear = true }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.DELETE,
-                        title = "Delete all transactions",
-                        subtitle = "Clears encrypted local ledger",
-                        danger = true,
+                        danger = backupOverdue,
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -938,6 +671,70 @@ internal fun AboutScreen(
                         }
                     )
                 }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 4),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 4))
+                    .clickable { showSecuritySheet = true }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.LOCK,
+                        title = "Alerts, battery & app lock",
+                        subtitle = securitySummary,
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(3, 4),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(3, 4))
+                    .clickable { onOpenGuide() }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SHIELD,
+                        title = "App tour & quick setup",
+                        subtitle = "Replay the 3-step feature overview and permission guide",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        if (importState is ImportState.Running) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                ExpressiveMorphingLoader(size = 34.dp)
+                Text(
+                    "Importing SMS… ${importState.checked} checked so far.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -949,10 +746,7 @@ internal fun AboutScreen(
                 modifier = Modifier.padding(horizontal = 4.dp)
             ) {
                 ExpressiveMorphingLoader(size = 34.dp)
-                Text(
-                    "Encrypting / decrypting backup…",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text("Encrypting / decrypting backup…", style = MaterialTheme.typography.bodySmall)
             }
         }
         backupMessage?.let {
@@ -965,100 +759,7 @@ internal fun AboutScreen(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-            SectionLabel("Security & alerts")
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, 3),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.NOTIFICATIONS,
-                        title = "Budget alerts",
-                        subtitle = "Notify at 80% and 100% of budget (local only)",
-                        trailing = {
-                            PixelSwitch(
-                                checked = alertsOn,
-                                onCheckedChange = { enabled ->
-                                    alertsOn = enabled
-                                    scope.launch { repository.setBudgetAlertsEnabled(enabled) }
-                                    if (enabled && Build.VERSION.SDK_INT >= 33) {
-                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, 3),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.FINGERPRINT,
-                        title = "App lock",
-                        subtitle = "Fingerprint or screen lock · 30s background grace",
-                        trailing = {
-                            PixelSwitch(
-                                checked = appLockEnabled,
-                                onCheckedChange = onToggleAppLock
-                            )
-                        }
-                    )
-                }
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(2, 3),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(segmentedShape(2, 3))
-                    .clickable {
-                        runCatching {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            )
-                        }.onFailure {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                )
-                            }
-                        }
-                    }
-            ) {
-                Box(Modifier.padding(14.dp)) {
-                    PixelPrefRow(
-                        icon = TraceIconKind.SHIELD,
-                        title = "Background reliability",
-                        subtitle = if (batteryUnrestricted) {
-                            "Unrestricted — OS won't sleep SMS/notification listeners"
-                        } else {
-                            "Tap to allow unrestricted battery so alerts aren't delayed"
-                        },
-                        trailing = {
-                            TraceVectorIcon(
-                                kind = TraceIconKind.CHEVRON_RIGHT,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = segmentedShape(0, 1),
@@ -1074,6 +775,458 @@ internal fun AboutScreen(
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showTrackingSheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showTrackingSheet = false },
+            title = "Capture & auto-tracking",
+            subtitle = "Manage on-device SMS, app notifications, and direct IMAP email alerts."
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.SMS,
+                            title = "Bank & UPI SMS parser",
+                            subtitle = when (autoTrackingEnabled) {
+                                true -> "Status: On — reads payment alerts on-device"
+                                false -> "Status: Off — manual entry only"
+                                null -> "Not set yet — manual entry until enabled"
+                            }
+                        )
+                        if (autoTrackingEnabled != true) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExpressivePillButton(
+                                    onClick = onEnableAutoTracking,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 10.dp)
+                                ) { Text("Enable SMS") }
+                                ExpressiveOutlinedPillButton(
+                                    onClick = { onOpenRestrictedGuide("SMS tracking") },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                ) { Text("Restricted?") }
+                            }
+                            if (smsBlockedHint) {
+                                ExpressiveTonalPillButton(
+                                    onClick = { openAppInfoSettings(context) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Open App Info → ⋮ → Allow restricted settings") }
+                            }
+                        } else {
+                            if (importState is ImportState.Running) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ExpressiveMorphingLoader(size = 34.dp)
+                                    Text(
+                                        "Checking… ${importState.checked} messages",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else {
+                                ExpressiveTonalPillButton(
+                                    onClick = onImportSms,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Import last 90 days of SMS") }
+                            }
+                            if (importState is ImportState.Done) {
+                                val res = importState.result
+                                Text(
+                                    "Checked ${res.checked} · Imported ${res.imported} · Merged ${res.merged} · Review ${res.needsReview}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(
+                                onClick = { scope.launch { repository.setAutoTrackingEnabled(false) } },
+                                modifier = Modifier.align(Alignment.End)
+                            ) { Text("Pause SMS auto-tracking") }
+                        }
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { openNotificationListenerSettings(context) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PixelPrefRow(
+                                icon = TraceIconKind.NOTIFICATIONS,
+                                title = "Payment notifications",
+                                subtitle = if (listenerOn) "On — GPay, PhonePe & Paytm" else "Off — tap to allow",
+                                trailing = {
+                                    TraceVectorIcon(
+                                        kind = TraceIconKind.CHEVRON_RIGHT,
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            )
+                        }
+                        if (!listenerOn) {
+                            TextButton(
+                                onClick = { onOpenRestrictedGuide("Notification access") },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text("Greyed out? Unlock Restricted settings in App Info", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Mail app notifications (Gmail / Outlook)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PixelSwitch(
+                                checked = emailNotifOn,
+                                onCheckedChange = { enabled ->
+                                    emailNotifOn = enabled
+                                    scope.launch { repository.setEmailNotificationsEnabled(enabled) }
+                                    if (enabled && !listenerOn) {
+                                        openNotificationListenerSettings(context)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            showTrackingSheet = false
+                            showEmailInboxesSheet = true
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.MAIL,
+                            title = "Email bank sync (IMAP)",
+                            subtitle = if (imapAccounts.isEmpty()) "0 inboxes · Sync <₹500 email alerts"
+                            else "${imapAccounts.size} inbox(es) configured",
+                            trailing = {
+                                TraceVectorIcon(
+                                    kind = TraceIconKind.CHEVRON_RIGHT,
+                                    size = 20.dp,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (pendingReviewCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                showTrackingSheet = false
+                                onOpenReview()
+                            }
+                    ) {
+                        Box(Modifier.padding(14.dp)) {
+                            PixelPrefRow(
+                                icon = TraceIconKind.REVIEW,
+                                title = "Review queue ($pendingReviewCount)",
+                                subtitle = "Unparsed payment alerts waiting for quick confirmation"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDataSheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showDataSheet = false },
+            title = "Statements, backups & data",
+            subtitle = "Import bank statements or manage encrypted .tracebackup snapshots."
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(0, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(0, 6))
+                        .clickable {
+                            showDataSheet = false
+                            csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*"))
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.UPLOAD_FILE,
+                            title = "Import statement (CSV / Excel / PDF)",
+                            subtitle = "Supports CSV, XLSX, XLS & password-protected PDFs"
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(1, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(1, 6))
+                        .clickable {
+                            showDataSheet = false
+                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                            csvExportLauncher.launch("trace-expenses-$stamp.csv")
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.DOWNLOAD,
+                            title = "Export CSV (${transactions.size})",
+                            subtitle = "Spreadsheet-safe export of all months"
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(2, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(2, 6))
+                        .clickable(enabled = !backupBusy) {
+                            showDataSheet = false
+                            showExportPassword = true
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.BACKUP,
+                            title = "Export encrypted backup",
+                            subtitle = if (backupOverdue) "Recommended — save a .tracebackup off this phone"
+                            else "Password-protected .tracebackup archive",
+                            danger = backupOverdue
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(3, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(3, 6))
+                        .clickable(enabled = !backupBusy) {
+                            showDataSheet = false
+                            backupRestoreLauncher.launch(arrayOf("*/*"))
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.RESTORE,
+                            title = "Restore from .tracebackup file",
+                            subtitle = "Decrypt and replace local SQLCipher database"
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(4, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let { mod ->
+                            if (hasLocalAutoSnapshot) {
+                                mod.clip(segmentedShape(4, 6)).clickable {
+                                    showDataSheet = false
+                                    confirmAutoRestore = true
+                                }
+                            } else mod
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.BACKUP,
+                            title = "Auto daily backup",
+                            subtitle = buildString {
+                                append(if (autoBackupOn) "Local daily snapshot on" else "Off")
+                                if (hasLocalAutoSnapshot) {
+                                    val whenText = lastAutoBackupAt?.let {
+                                        SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH).format(Date(it))
+                                    } ?: "available"
+                                    append(" · Tap to restore ($whenText)")
+                                }
+                            },
+                            trailing = {
+                                PixelSwitch(
+                                    checked = autoBackupOn,
+                                    onCheckedChange = { enabled ->
+                                        autoBackupOn = enabled
+                                        scope.launch {
+                                            repository.setAutoBackupEnabled(enabled)
+                                            AutoBackupWorker.scheduleOrCancel(context, enabled)
+                                            if (enabled) {
+                                                withContext(Dispatchers.IO) {
+                                                    AutoBackupWorker.runNow(context, repository)
+                                                }
+                                                lastAutoBackupAt = System.currentTimeMillis()
+                                                hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
+                                                Toast.makeText(
+                                                    context,
+                                                    "Auto backup enabled & local snapshot saved",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(5, 6),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(5, 6))
+                        .clickable {
+                            showDataSheet = false
+                            confirmClear = true
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.DELETE,
+                            title = "Delete all transactions",
+                            subtitle = "Clears encrypted ledger & receipt files",
+                            danger = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSecuritySheet) {
+        PixelBottomSheet(
+            onDismissRequest = { showSecuritySheet = false },
+            title = "Alerts, battery & app lock"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(0, 3),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.NOTIFICATIONS,
+                            title = "Budget alerts",
+                            subtitle = "Notify at 80% and 100% of monthly budget",
+                            trailing = {
+                                PixelSwitch(
+                                    checked = alertsOn,
+                                    onCheckedChange = { enabled ->
+                                        alertsOn = enabled
+                                        scope.launch { repository.setBudgetAlertsEnabled(enabled) }
+                                        if (enabled && Build.VERSION.SDK_INT >= 33) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(1, 3),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.FINGERPRINT,
+                            title = "App lock & Recents privacy",
+                            subtitle = "Fingerprint/PIN lock (30s grace) + hides Recent apps preview",
+                            trailing = {
+                                PixelSwitch(checked = appLockEnabled, onCheckedChange = onToggleAppLock)
+                            }
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(2, 3),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(2, 3))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    )
+                                }
+                            }
+                        }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.SHIELD,
+                            title = "Background reliability",
+                            subtitle = if (batteryUnrestricted) "Unrestricted — listeners stay awake"
+                            else "Tap to allow unrestricted battery usage",
+                            trailing = {
+                                TraceVectorIcon(
+                                    kind = TraceIconKind.CHEVRON_RIGHT,
+                                    size = 20.dp,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (pendingPdfBytes != null) {
@@ -1869,14 +2022,14 @@ private fun ProfileCard(repository: TraceRepository) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (bitmap != null) {
                 Box(
-                    modifier = Modifier.size(92.dp)
+                    modifier = Modifier.size(62.dp)
                         .clip(CircleShape)
                         .clickable { photoPicker.launch(arrayOf("image/*")) },
                     contentAlignment = Alignment.Center
@@ -1890,51 +2043,38 @@ private fun ProfileCard(repository: TraceRepository) {
                 }
             } else {
                 ExpressivePolygonBadge(
-                    size = 92.dp,
+                    size = 62.dp,
                     vertices = 10,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.clickable { editing = true }
+                    modifier = Modifier.clickable { photoPicker.launch(arrayOf("image/*")) }
                 ) {
                     Text(
                         (name?.firstOrNull()?.uppercase() ?: "T"),
-                        style = MaterialTheme.typography.displayMedium
+                        style = MaterialTheme.typography.headlineMedium
                     )
                 }
             }
-            Text(
-                name?.ifBlank { null } ?: "Your name",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                bio?.ifBlank { null } ?: "Add a bio — tap Edit profile",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExpressiveTonalPillButton(
-                    onClick = { photoPicker.launch(arrayOf("image/*")) },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
-                ) {
-                    TraceVectorIcon(kind = TraceIconKind.PHOTO_CAMERA, size = 17.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Photo")
-                }
-                ExpressivePillButton(
-                    onClick = { editing = true },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
-                ) {
-                    TraceVectorIcon(kind = TraceIconKind.EDIT, size = 17.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Edit profile")
-                }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    name?.ifBlank { null } ?: "Your name",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    bio?.ifBlank { null } ?: "Local SQLCipher vault · Tap edit",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            Text(
-                "Stored locally on this phone in encrypted storage.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center
-            )
+            ExpressiveTonalPillButton(
+                onClick = { editing = true },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                TraceVectorIcon(kind = TraceIconKind.EDIT, size = 16.dp)
+                Spacer(Modifier.width(4.dp))
+                Text("Edit")
+            }
         }
     }
     if (editing) {
@@ -1994,7 +2134,7 @@ private fun ProfileCard(repository: TraceRepository) {
 }
 
 @Composable
-private fun EmailInboxesSheet(
+internal fun EmailInboxesSheet(
     accounts: List<ImapAccount>,
     busy: Boolean,
     status: String?,

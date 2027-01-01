@@ -204,6 +204,9 @@ fun TraceApp(repository: TraceRepository) {
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var reviewPrefill by remember { mutableStateOf<UnparsedSmsEntity?>(null) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
+    var showOnboardingGuide by remember { mutableStateOf(false) }
+    var smsBlockedHint by remember { mutableStateOf(false) }
+    var restrictedGuideFeature by remember { mutableStateOf<String?>(null) }
     var locked by remember { mutableStateOf<Boolean?>(null) }
     var lockError by remember { mutableStateOf<String?>(null) }
     var backgroundedAt by remember { mutableStateOf<Long?>(null) }
@@ -235,10 +238,14 @@ fun TraceApp(repository: TraceRepository) {
         }
     }
 
-    BackHandler(enabled = screen != Screen.HOME) {
-        editing = null
-        reviewPrefill = null
-        screen = Screen.HOME
+    BackHandler(enabled = showOnboardingGuide || screen != Screen.HOME) {
+        if (showOnboardingGuide) {
+            showOnboardingGuide = false
+        } else {
+            editing = null
+            reviewPrefill = null
+            screen = Screen.HOME
+        }
     }
 
     fun authenticate(title: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
@@ -360,10 +367,15 @@ fun TraceApp(repository: TraceRepository) {
         val granted = result[Manifest.permission.RECEIVE_SMS] == true &&
             result[Manifest.permission.READ_SMS] == true
         scope.launch {
-            repository.setOnboardingDone()
             repository.setAutoTrackingEnabled(granted)
-            onboardingDone = true
-            if (granted) runImport()
+            if (granted) {
+                smsBlockedHint = false
+                restrictedGuideFeature = null
+                runImport()
+            } else {
+                smsBlockedHint = true
+                restrictedGuideFeature = "SMS auto-tracking"
+            }
         }
     }
 
@@ -373,11 +385,18 @@ fun TraceApp(repository: TraceRepository) {
         )
     }
 
-    fun skipOnboarding() {
+    fun finishOnboarding(budgetPaise: Long?, smsGranted: Boolean) {
         scope.launch {
             repository.setOnboardingDone()
-            repository.setAutoTrackingEnabled(false)
+            repository.setAutoTrackingEnabled(smsGranted)
+            if (budgetPaise != null && budgetPaise > 0L) {
+                repository.setMonthlyBudgetPaise(budgetPaise)
+            }
+            if (smsGranted && !repository.hasImportedHistory()) {
+                runImport()
+            }
             onboardingDone = true
+            showOnboardingGuide = false
         }
     }
 
@@ -404,10 +423,15 @@ fun TraceApp(repository: TraceRepository) {
                 LockScreen(error = lockError, onUnlock = ::unlock)
                 LaunchedEffect(Unit) { unlock() }
             }
-            !done -> {
+            !done || showOnboardingGuide -> {
                 OnboardingScreen(
-                    onEnableAutoTracking = ::requestSmsPermission,
-                    onSkip = ::skipOnboarding
+                    repository = repository,
+                    smsBlockedHint = smsBlockedHint,
+                    onDismissSmsBlockedHint = { smsBlockedHint = false },
+                    onRequestSmsPermission = ::requestSmsPermission,
+                    onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
+                    onFinish = ::finishOnboarding,
+                    isReplay = showOnboardingGuide && done
                 )
             }
             else -> {
@@ -604,8 +628,11 @@ fun TraceApp(repository: TraceRepository) {
                                 repository = repository,
                                 listState = homeListState,
                                 pendingReviewCount = pendingReview.size,
+                                autoTrackingEnabled = autoTrackingText == "true",
                                 onOpenReview = { screen = Screen.REVIEW },
                                 onOpenSummary = { screen = Screen.SUMMARY },
+                                onEnableAutoTracking = ::requestSmsPermission,
+                                onOpenGuide = { showOnboardingGuide = true },
                                 onAdd = ::openAdd,
                                 onEdit = { editing = it; reviewPrefill = null; screen = Screen.ADD }
                             )
@@ -646,9 +673,12 @@ fun TraceApp(repository: TraceRepository) {
                                 autoTrackingEnabled = autoTrackingText?.toBooleanStrictOrNull(),
                                 pendingReviewCount = pendingReview.size,
                                 importState = importState,
+                                smsBlockedHint = smsBlockedHint,
                                 onEnableAutoTracking = ::requestSmsPermission,
                                 onImportSms = runImport,
                                 onOpenReview = { screen = Screen.REVIEW },
+                                onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
+                                onOpenGuide = { showOnboardingGuide = true },
                                 appLockEnabled = appLockEnabled,
                                 onToggleAppLock = ::toggleAppLock
                             )
@@ -665,6 +695,22 @@ fun TraceApp(repository: TraceRepository) {
                     }
                 }
             }
+        }
+        restrictedGuideFeature?.let { feature ->
+            RestrictedSettingsSheet(
+                featureName = feature,
+                onOpenAppInfo = { openAppInfoSettings(context) },
+                onRetry = {
+                    val f = restrictedGuideFeature
+                    restrictedGuideFeature = null
+                    if (f?.contains("SMS", ignoreCase = true) == true) {
+                        requestSmsPermission()
+                    } else {
+                        openNotificationListenerSettings(context)
+                    }
+                },
+                onDismiss = { restrictedGuideFeature = null }
+            )
         }
     }
 }
@@ -753,8 +799,11 @@ private fun HomeScreen(
     repository: TraceRepository,
     listState: LazyListState,
     pendingReviewCount: Int,
+    autoTrackingEnabled: Boolean,
     onOpenReview: () -> Unit,
     onOpenSummary: () -> Unit,
+    onEnableAutoTracking: () -> Unit,
+    onOpenGuide: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (TransactionEntity) -> Unit
 ) {
@@ -762,6 +811,7 @@ private fun HomeScreen(
     val budgetText by repository.monthlyBudgetPaise.collectAsState(initial = null)
     val budgetPaise = budgetText?.toLongOrNull()
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var checklistDismissed by remember { mutableStateOf(false) }
 
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -772,17 +822,62 @@ private fun HomeScreen(
     var showFilters by remember { mutableStateOf(false) }
 
     val now = Calendar.getInstance()
+    val currentYm = TransactionFilter.YearMonthKey(
+        now.get(Calendar.YEAR),
+        now.get(Calendar.MONTH) + 1
+    )
     val snapshots = remember(transactions) { transactions.map { it.toSnapshot() } }
-    val summary = remember(snapshots) {
-        MonthlySummary.summarise(
-            snapshots,
-            year = now.get(Calendar.YEAR),
-            month = now.get(Calendar.MONTH) + 1,
-            daysElapsed = now.get(Calendar.DAY_OF_MONTH)
-        )
+    val monthsAvailable = remember(snapshots) {
+        TransactionFilter.monthsPresent(snapshots)
+    }
+    // Null means "All" (entire imported history); defaults to current calendar month.
+    var selectedMonth by remember { mutableStateOf<TransactionFilter.YearMonthKey?>(currentYm) }
+    val effectiveMonth = selectedMonth?.takeIf { it in monthsAvailable }
+
+    val isCurrentSelectedMonth = effectiveMonth == currentYm
+    val summary = remember(snapshots, effectiveMonth) {
+        if (effectiveMonth != null) {
+            val daysElapsed = if (effectiveMonth == currentYm) {
+                now.get(Calendar.DAY_OF_MONTH)
+            } else {
+                Calendar.getInstance().apply {
+                    set(effectiveMonth.year, effectiveMonth.month - 1, 1)
+                }.getActualMaximum(Calendar.DAY_OF_MONTH)
+            }
+            MonthlySummary.summarise(
+                snapshots,
+                year = effectiveMonth.year,
+                month = effectiveMonth.month,
+                daysElapsed = daysElapsed
+            )
+        } else {
+            val spentAll = snapshots.sumOf { it.spendContributionPaise }
+            val byCat = snapshots.groupBy { it.category }.map { (cat, txs) ->
+                val net = txs.sumOf { it.spendContributionPaise }
+                com.jason.trace.core.CategorySpend(
+                    cat, net, if (spentAll > 0) net.toDouble() / spentAll else 0.0
+                )
+            }.filter { it.netPaise != 0L }.sortedByDescending { it.netPaise }
+            val oldest = snapshots.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
+            val spanDays = (((System.currentTimeMillis() - oldest) / 86_400_000L) + 1L)
+                .toInt().coerceAtLeast(1)
+            MonthSummary(
+                totalSpentPaise = spentAll,
+                transactionCount = snapshots.size,
+                averagePerDayPaise = spentAll / spanDays,
+                topCategory = byCat.firstOrNull { it.netPaise > 0 },
+                byCategory = byCat
+            )
+        }
     }
     val budgetStatus = BudgetAlerts.evaluate(summary.totalSpentPaise, budgetPaise)
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(Date())
+    val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.ENGLISH) }
+    val shortMonthFmt = remember { SimpleDateFormat("MMM ''yy", Locale.ENGLISH) }
+    fun formatYm(ym: TransactionFilter.YearMonthKey, short: Boolean = false): String {
+        val c = Calendar.getInstance().apply { set(ym.year, ym.month - 1, 1) }
+        return (if (short) shortMonthFmt else monthFmt).format(c.time)
+    }
+    val periodLabel = effectiveMonth?.let { formatYm(it) } ?: "All imported months"
 
     val presentCategories = remember(snapshots) {
         TransactionFilter.categoriesPresent(snapshots)
@@ -793,12 +888,16 @@ private fun HomeScreen(
     }
     val effectiveMode = selectedMode?.takeIf { it in presentModes }
     val filteredSnapshots = remember(
-        snapshots, query, effectiveCategory, datePreset,
+        snapshots, effectiveMonth, query, effectiveCategory, datePreset,
         effectiveMode, minText, maxText
     ) {
-        val (from, to) = TransactionFilter.dateRange(
-            datePreset, System.currentTimeMillis()
-        )
+        val (from, to) = when {
+            datePreset != TransactionFilter.DatePreset.ALL ->
+                TransactionFilter.dateRange(datePreset, System.currentTimeMillis())
+            effectiveMonth != null ->
+                TransactionFilter.monthBounds(effectiveMonth.year, effectiveMonth.month)
+            else -> null to null
+        }
         TransactionFilter.filter(
             snapshots, query, effectiveCategory,
             fromMillis = from, toMillis = to,
@@ -823,16 +922,105 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(50)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    monthName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (monthsAvailable.size > 1) {
+                        val curIdx = effectiveMonth?.let { monthsAvailable.indexOf(it) } ?: -1
+                        val canPrev = effectiveMonth != null && curIdx in 0 until monthsAvailable.lastIndex
+                        val canNext = effectiveMonth != null && curIdx > 0
+                        Surface(
+                            onClick = { if (canPrev) selectedMonth = monthsAvailable[curIdx + 1] },
+                            enabled = canPrev,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                alpha = if (canPrev) 1f else 0.4f
+                            ),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                TraceVectorIcon(kind = TraceIconKind.BACK, size = 14.dp)
+                            }
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            periodLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    if (monthsAvailable.size > 1) {
+                        val curIdx = effectiveMonth?.let { monthsAvailable.indexOf(it) } ?: -1
+                        val canNext = effectiveMonth != null && curIdx > 0
+                        Surface(
+                            onClick = { if (canNext) selectedMonth = monthsAvailable[curIdx - 1] },
+                            enabled = canNext,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                                alpha = if (canNext) 1f else 0.4f
+                            ),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+                if (monthsAvailable.size > 1) {
+                    TextButton(
+                        onClick = {
+                            selectedMonth = if (effectiveMonth == null) currentYm else null
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            if (effectiveMonth == null) "By month" else "Show all",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (monthsAvailable.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(monthsAvailable) { ym ->
+                        val active = effectiveMonth == ym
+                        val count = remember(snapshots, ym) {
+                            val (s, e) = TransactionFilter.monthBounds(ym.year, ym.month)
+                            snapshots.count { it.timestampMillis in s until e }
+                        }
+                        CategoryChip(
+                            label = if (count > 0) "${formatYm(ym, short = true)} ($count)"
+                            else formatYm(ym, short = true),
+                            color = null,
+                            selected = active
+                        ) {
+                            selectedMonth = ym
+                            if (datePreset != TransactionFilter.DatePreset.ALL) {
+                                datePreset = TransactionFilter.DatePreset.ALL
+                            }
+                        }
+                    }
+                    item {
+                        CategoryChip(
+                            label = "All (${snapshots.size})",
+                            color = null,
+                            selected = effectiveMonth == null
+                        ) { selectedMonth = null }
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(
@@ -868,14 +1056,13 @@ private fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
-                val receivedPaise = remember(snapshots) {
-                    val y = now.get(Calendar.YEAR)
-                    val m = now.get(Calendar.MONTH)
+                val receivedPaise = remember(snapshots, effectiveMonth) {
+                    val range = effectiveMonth?.let {
+                        TransactionFilter.monthBounds(it.year, it.month)
+                    }
                     snapshots.filter { tx ->
-                        tx.direction == Direction.CREDIT && Calendar.getInstance().run {
-                            timeInMillis = tx.timestampMillis
-                            get(Calendar.YEAR) == y && get(Calendar.MONTH) == m
-                        }
+                        tx.direction == Direction.CREDIT &&
+                            (range == null || tx.timestampMillis in range.first until range.second)
                     }.sumOf { it.amountPaise }
                 }
                 if (receivedPaise > 0L) {
@@ -894,11 +1081,57 @@ private fun HomeScreen(
                     }
                 }
             }
+            if (!autoTrackingEnabled && budgetPaise == null && !checklistDismissed) {
+                Spacer(Modifier.height(10.dp))
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SectionLabel("Quick setup")
+                            TextButton(
+                                onClick = { checklistDismissed = true },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("Hide") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExpressiveTonalPillButton(
+                                onClick = onEnableAutoTracking,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) { Text("Allow SMS") }
+                            ExpressiveOutlinedPillButton(
+                                onClick = { showBudgetDialog = true },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) { Text("Budget") }
+                            ExpressiveOutlinedPillButton(
+                                onClick = onOpenGuide,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) { Text("Guide") }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             BudgetCard(
                 budgetPaise = budgetPaise,
                 spentPaise = summary.totalSpentPaise,
                 status = budgetStatus,
+                periodTitle = if (effectiveMonth == null) "Monthly budget (total shown)" else "$periodLabel budget",
+                showDailySafe = isCurrentSelectedMonth,
                 onChangeBudget = { showBudgetDialog = true }
             )
             Spacer(Modifier.height(12.dp))
@@ -1302,6 +1535,8 @@ private fun BudgetCard(
     budgetPaise: Long?,
     spentPaise: Long,
     status: BudgetStatus,
+    periodTitle: String = "Monthly budget",
+    showDailySafe: Boolean = true,
     onChangeBudget: () -> Unit
 ) {
     val dark = LocalTraceDarkTheme.current
@@ -1334,7 +1569,7 @@ private fun BudgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("Monthly budget")
+                SectionLabel(periodTitle)
                 if (budgetPaise != null && budgetPaise > 0L) {
                     TextButton(onClick = onChangeBudget) {
                         Text("Change", fontWeight = FontWeight.Bold)
@@ -1379,7 +1614,7 @@ private fun BudgetCard(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
-                if (left > 0) {
+                if (left > 0 && showDailySafe) {
                     val nowCal = Calendar.getInstance()
                     val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH)
                     val daysLeft = (daysInMonth - nowCal.get(Calendar.DAY_OF_MONTH) + 1)
@@ -2456,34 +2691,9 @@ private fun AddEditScreen(
             }
         }
 
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            shape = RoundedCornerShape(26.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    "Note (optional)",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                PixelTonalTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    placeholder = "Add a short note…",
-                    singleLine = false,
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        var showOptionalExtras by remember(existing?.id, reviewPrefill?.id) {
+            mutableStateOf(initialNote.isNotBlank() || (existing?.receiptUri?.isNotBlank() == true))
         }
-
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -2495,35 +2705,61 @@ private fun AddEditScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SectionLabel("Receipt photo (optional)")
-                if (receiptBitmap != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = receiptBitmap!!,
-                        contentDescription = "Attached receipt",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(170.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showOptionalExtras = !showOptionalExtras },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Note & receipt (optional)")
+                    Text(
+                        if (showOptionalExtras) "Hide" else "Add",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    ExpressiveTonalPillButton(
-                        onClick = { receiptPicker.launch(arrayOf("image/*")) },
-                        modifier = Modifier.weight(1f).height(46.dp)
-                    ) {
-                        TraceVectorIcon(kind = TraceIconKind.RECEIPT, size = 18.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (receiptUri.isBlank()) "Attach receipt" else "Change photo")
-                    }
-                    if (receiptUri.isNotBlank()) {
-                        ExpressiveDangerTonalButton(
-                            onClick = { receiptUri = "" },
-                            modifier = Modifier.height(46.dp)
-                        ) { Text("Remove") }
+                AnimatedVisibility(visible = showOptionalExtras) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PixelTonalTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            placeholder = "Add a short note…",
+                            singleLine = false,
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (receiptBitmap != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = receiptBitmap!!,
+                                contentDescription = "Attached receipt",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(170.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            ExpressiveTonalPillButton(
+                                onClick = { receiptPicker.launch(arrayOf("image/*")) },
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) {
+                                TraceVectorIcon(kind = TraceIconKind.RECEIPT, size = 18.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (receiptUri.isBlank()) "Attach receipt" else "Change photo")
+                            }
+                            if (receiptUri.isNotBlank()) {
+                                ExpressiveDangerTonalButton(
+                                    onClick = { receiptUri = "" },
+                                    modifier = Modifier.height(46.dp)
+                                ) { Text("Remove") }
+                            }
+                        }
                     }
                 }
             }

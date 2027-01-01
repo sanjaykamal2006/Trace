@@ -547,6 +547,9 @@ class TraceRepository(
         notifyWidget()
     }
 
+    suspend fun getMonthlyBudgetPaiseOnce(): Long? =
+        dao.getSetting(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE)?.toLongOrNull()
+
     private fun notifyWidget() {
         appContext?.let { com.jason.trace.widget.TraceWidgetProvider.refreshAll(it) }
     }

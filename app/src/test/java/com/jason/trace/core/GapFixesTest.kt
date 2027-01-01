@@ -297,4 +297,31 @@ class GapFixesTest {
         assertEquals(19900L, res.rows[0].amountPaise)
         assertEquals("Swiggy", res.rows[0].merchant)
     }
+
+    @Test
+    fun `TransactionFilter monthBounds and monthsPresent support 90-day month switching`() {
+        val tz = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+        fun ts(y: Int, m: Int, d: Int): Long = Calendar.getInstance(tz).apply {
+            set(y, m - 1, d, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val nov = TxSnapshot(50000L, "Swiggy", "Food", Direction.DEBIT, ts(2026, 11, 18))
+        val dec = TxSnapshot(90000L, "Amazon", "Shopping", Direction.DEBIT, ts(2026, 12, 31))
+        val janNow = ts(2027, 1, 1)
+
+        val months = TransactionFilter.monthsPresent(listOf(nov, dec), janNow, tz)
+        assertEquals(
+            listOf(
+                TransactionFilter.YearMonthKey(2027, 1),
+                TransactionFilter.YearMonthKey(2026, 12),
+                TransactionFilter.YearMonthKey(2026, 11)
+            ),
+            months
+        )
+
+        val (decStart, decEnd) = TransactionFilter.monthBounds(2026, 12, tz)
+        val decOnly = TransactionFilter.filter(listOf(nov, dec), "", null, fromMillis = decStart, toMillis = decEnd)
+        assertEquals(listOf(dec), decOnly)
+    }
 }
