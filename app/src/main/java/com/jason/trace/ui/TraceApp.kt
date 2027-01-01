@@ -157,9 +157,39 @@ internal suspend fun copyImageToAppStorage(
     runCatching {
         val dir = java.io.File(context.filesDir, subDir).apply { mkdirs() }
         val dest = java.io.File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            dest.outputStream().use { out -> input.copyTo(out) }
-        } ?: return@withContext null
+        val resolver = context.contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        val maxDim = 1600
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val decoded = resolver.openInputStream(uri)?.use { stream ->
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            android.graphics.BitmapFactory.decodeStream(stream, null, opts)
+        }
+        if (decoded != null) {
+            val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height))
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                ).also { if (it !== decoded) decoded.recycle() }
+            } else {
+                decoded
+            }
+            dest.outputStream().use { out ->
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+            }
+            scaled.recycle()
+        } else {
+            resolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { out -> input.copyTo(out) }
+            } ?: return@withContext null
+        }
         Uri.fromFile(dest).toString()
     }.getOrNull()
 }
@@ -600,6 +630,8 @@ fun TraceApp(repository: TraceRepository) {
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
                                             repository.addTransaction(deleted)
+                                        } else {
+                                            repository.deleteMergedChildren(deleted.id)
                                         }
                                     }
                                 },

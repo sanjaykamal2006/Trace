@@ -104,6 +104,17 @@ class SmsDedupeWiringTest {
         override suspend fun getMergedInto(id: Long): List<TransactionEntity> =
             transactions.filter { it.mergedIntoId == id }
 
+        override suspend fun deleteMergedChildren(parentId: Long) {
+            transactionsFlow.value = transactionsFlow.value.filterNot { it.mergedIntoId == parentId }
+        }
+
+        override suspend fun deleteOrphanedMergedRows() {
+            val validIds = transactionsFlow.value.map { it.id }.toSet()
+            transactionsFlow.value = transactionsFlow.value.filter {
+                it.mergedIntoId == null || it.mergedIntoId in validIds
+            }
+        }
+
         override fun observePendingUnparsed(): Flow<List<UnparsedSmsEntity>> =
             unparsedFlow.map { list ->
                 list.filter { it.status == "PENDING" }
@@ -399,5 +410,18 @@ class SmsDedupeWiringTest {
         assertEquals("Pet Care", dao.visible.first().category)
         repo.deleteCustomCategory("Pet Care")
         assertEquals("Uncategorised", dao.visible.first().category)
+    }
+
+    @Test
+    fun `deleting merged parent and purging children leaves zero orphaned rows in backup`() = runBlocking {
+        val (dao, repo) = repository()
+        val sms = "Rs.250.00 debited from A/c XX1234 to SWIGGY Ref 701122335500"
+        repo.ingestSms("AD-HDFCBK", sms, now)
+        repo.ingestSms("AD-HDFCBK", sms, now + 1000L)
+        assertEquals(2, dao.transactions.size)
+        val parent = dao.visible.first()
+        repo.deleteTransaction(parent)
+        assertEquals(0, repo.exportBackupData().transactions.size)
+        assertTrue(dao.transactions.isEmpty())
     }
 }

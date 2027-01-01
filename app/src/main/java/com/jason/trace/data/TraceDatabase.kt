@@ -165,6 +165,15 @@ interface TraceDao {
     @Query("SELECT * FROM transactions WHERE mergedIntoId = :id")
     suspend fun getMergedInto(id: Long): List<TransactionEntity>
 
+    @Query("DELETE FROM transactions WHERE mergedIntoId = :parentId")
+    suspend fun deleteMergedChildren(parentId: Long)
+
+    @Query(
+        "DELETE FROM transactions WHERE mergedIntoId IS NOT NULL " +
+            "AND mergedIntoId NOT IN (SELECT id FROM transactions)"
+    )
+    suspend fun deleteOrphanedMergedRows()
+
     // --- Slice 2: review queue ---
 
     @Query(
@@ -474,6 +483,10 @@ class TraceRepository(
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         dao.deleteTransaction(transaction)
         notifyWidget()
+    }
+
+    suspend fun deleteMergedChildren(parentId: Long) {
+        dao.deleteMergedChildren(parentId)
     }
 
     suspend fun clearAllTransactions() {
@@ -1178,6 +1191,7 @@ class TraceRepository(
     }
 
     suspend fun exportBackupData(): BackupData {
+        dao.deleteOrphanedMergedRows()
         val allShares = dao.getAllSplitShares()
         val allTxs = dao.getAllTransactions()
         val rawSettings = dao.getAllSettings().associate { it.key to it.value }
