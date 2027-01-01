@@ -2,8 +2,10 @@ package com.jason.trace.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt as PlatformBiometricPrompt
+import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.widget.Toast
@@ -21,10 +23,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,10 +50,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +66,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -93,6 +92,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -379,7 +379,7 @@ fun TraceApp(repository: TraceRepository) {
                                         reviewPrefill = null
                                         screen = Screen.HOME
                                     }) {
-                                        TraceVectorIcon(kind = TraceIconKind.BACK)
+                                        TraceVectorIcon(kind = TraceIconKind.BACK, size = 22.dp)
                                     }
                                 }
                             },
@@ -391,7 +391,11 @@ fun TraceApp(repository: TraceRepository) {
                                             Screen.REVIEW -> "Review queue"
                                             else -> "Trace"
                                         },
-                                        style = MaterialTheme.typography.headlineMedium
+                                        style = if (screen == Screen.ADD || screen == Screen.REVIEW) {
+                                            MaterialTheme.typography.titleLarge
+                                        } else {
+                                            MaterialTheme.typography.headlineMedium
+                                        }
                                     )
                                     if (screen != Screen.ADD && screen != Screen.REVIEW) {
                                         Text(
@@ -412,18 +416,18 @@ fun TraceApp(repository: TraceRepository) {
                                                 }
                                             }
                                         ) {
-                                            TraceVectorIcon(kind = TraceIconKind.REVIEW)
+                                            TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 22.dp)
                                         }
                                     }
                                 }
                                 if (screen == Screen.SUMMARY || screen == Screen.SPLITS || screen == Screen.ABOUT) {
-                                    ExpressivePillButton(
+                                    ExpressiveTonalPillButton(
                                         onClick = ::openAdd,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                         modifier = Modifier.padding(end = 12.dp)
                                     ) {
                                         TraceVectorIcon(kind = TraceIconKind.ADD, size = 16.dp)
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(4.dp))
                                         Text("Add")
                                     }
                                 }
@@ -435,29 +439,38 @@ fun TraceApp(repository: TraceRepository) {
                             ExtendedFloatingActionButton(
                                 onClick = ::openAdd,
                                 expanded = fabExpanded,
-                                shape = RoundedCornerShape(20.dp),
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 icon = {
-                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 20.dp)
+                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 22.dp)
                                 },
                                 text = {
-                                    Text("Add expense", fontWeight = FontWeight.SemiBold)
+                                    Text("Add expense", fontWeight = FontWeight.Bold)
                                 }
                             )
                         }
                     },
                     bottomBar = {
                         if (screen != Screen.ADD) {
+                            val navColors = ShortNavigationBarItemDefaults.colors(
+                                selectedIndicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             ShortNavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 ShortNavigationBarItem(
                                     selected = screen == Screen.HOME,
                                     onClick = { screen = Screen.HOME },
+                                    colors = navColors,
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.HOME,
+                                            size = 22.dp,
                                             filled = screen == Screen.HOME
                                         )
                                     },
@@ -466,9 +479,11 @@ fun TraceApp(repository: TraceRepository) {
                                 ShortNavigationBarItem(
                                     selected = screen == Screen.SUMMARY,
                                     onClick = { screen = Screen.SUMMARY },
+                                    colors = navColors,
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.SUMMARY,
+                                            size = 22.dp,
                                             filled = screen == Screen.SUMMARY
                                         )
                                     },
@@ -478,6 +493,7 @@ fun TraceApp(repository: TraceRepository) {
                                     ShortNavigationBarItem(
                                         selected = screen == Screen.REVIEW,
                                         onClick = { screen = Screen.REVIEW },
+                                        colors = navColors,
                                         icon = {
                                             BadgedBox(
                                                 badge = {
@@ -486,6 +502,7 @@ fun TraceApp(repository: TraceRepository) {
                                             ) {
                                                 TraceVectorIcon(
                                                     kind = TraceIconKind.REVIEW,
+                                                    size = 22.dp,
                                                     filled = screen == Screen.REVIEW
                                                 )
                                             }
@@ -496,9 +513,11 @@ fun TraceApp(repository: TraceRepository) {
                                 ShortNavigationBarItem(
                                     selected = screen == Screen.SPLITS,
                                     onClick = { screen = Screen.SPLITS },
+                                    colors = navColors,
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.SPLITS,
+                                            size = 22.dp,
                                             filled = screen == Screen.SPLITS
                                         )
                                     },
@@ -507,9 +526,11 @@ fun TraceApp(repository: TraceRepository) {
                                 ShortNavigationBarItem(
                                     selected = screen == Screen.ABOUT,
                                     onClick = { screen = Screen.ABOUT },
+                                    colors = navColors,
                                     icon = {
                                         TraceVectorIcon(
                                             kind = TraceIconKind.PROFILE,
+                                            size = 22.dp,
                                             filled = screen == Screen.ABOUT
                                         )
                                     },
@@ -601,11 +622,14 @@ fun TraceApp(repository: TraceRepository) {
 }
 
 @Composable
-internal fun SectionLabel(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+internal fun SectionLabel(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.primary
+) {
     Text(
-        text.uppercase(),
+        text,
         color = color,
-        style = MaterialTheme.typography.labelMedium
+        style = MaterialTheme.typography.titleSmall
     )
 }
 
@@ -648,15 +672,15 @@ internal fun ExportCsvButton(
             onClick = launchExport,
             modifier = Modifier.fillMaxWidth()
         ) {
-            TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 20.dp)
+            TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 22.dp)
         }
     } else {
-        ExpressiveOutlinedPillButton(
+        ExpressiveTonalPillButton(
             onClick = launchExport,
             modifier = modifier
         ) {
-            TraceVectorIcon(kind = TraceIconKind.EXPORT, size = 18.dp)
-            Spacer(Modifier.width(8.dp))
+            TraceVectorIcon(kind = TraceIconKind.DOWNLOAD, size = 18.dp)
+            Spacer(Modifier.width(7.dp))
             Text("Export CSV (${transactions.size})")
         }
     }
@@ -746,8 +770,8 @@ private fun HomeScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         item {
             Surface(
@@ -755,7 +779,7 @@ private fun HomeScreen(
                 shape = RoundedCornerShape(50)
             ) {
                 Text(
-                    monthName.uppercase(),
+                    monthName,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -771,7 +795,7 @@ private fun HomeScreen(
                 Money.formatPaise(animatedTotal.toLong()),
                 style = MaterialTheme.typography.displayLarge
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -783,8 +807,9 @@ private fun HomeScreen(
                     Text(
                         "${summary.transactionCount} txn${if (summary.transactionCount == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
                 Surface(
@@ -794,12 +819,13 @@ private fun HomeScreen(
                     Text(
                         "${Money.formatPaise(summary.averagePerDayPaise)}/day avg",
                         style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             BudgetCard(
                 budgetPaise = budgetPaise,
                 spentPaise = summary.totalSpentPaise,
@@ -818,14 +844,14 @@ private fun HomeScreen(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 20.dp)
+                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 22.dp)
                 }
                 ExpressiveQuickActionTile(
                     label = "Summary",
                     onClick = onOpenSummary,
                     modifier = Modifier.weight(1f)
                 ) {
-                    TraceVectorIcon(kind = TraceIconKind.SUMMARY, size = 20.dp)
+                    TraceVectorIcon(kind = TraceIconKind.SUMMARY, size = 22.dp)
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     ExportCsvButton(transactions)
@@ -838,41 +864,41 @@ private fun HomeScreen(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ),
-                    shape = MaterialTheme.shapes.large,
+                    shape = RoundedCornerShape(26.dp),
                     modifier = Modifier.fillMaxWidth().clickable { onOpenReview() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 20.dp)
                         Text(
                             "$pendingReviewCount SMS need${if (pendingReviewCount == 1) "s" else ""} " +
                                 "review — tap to add manually",
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SectionLabel("Transactions")
                 if (isFiltering) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             "${filtered.size} of ${transactions.size}",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
@@ -891,14 +917,14 @@ private fun HomeScreen(
                     leadingIcon = {
                         TraceVectorIcon(
                             kind = TraceIconKind.SEARCH,
-                            size = 18.dp,
+                            size = 20.dp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(50),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent
@@ -912,12 +938,12 @@ private fun HomeScreen(
                 )
                 Surface(
                     onClick = { showFilters = !showFilters },
-                    shape = RoundedCornerShape(50),
-                    color = if (showFilters) MaterialTheme.colorScheme.primaryContainer
+                    shape = CircleShape,
+                    color = if (showFilters) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (showFilters) MaterialTheme.colorScheme.onPrimaryContainer
+                    contentColor = if (showFilters) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         TraceVectorIcon(kind = TraceIconKind.FILTER, size = 20.dp)
@@ -932,68 +958,61 @@ private fun HomeScreen(
             ) {
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = MaterialTheme.shapes.large,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SectionLabel("Date range")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             items(TransactionFilter.DatePreset.entries) { preset ->
-                                FilterChip(
-                                    selected = datePreset == preset,
-                                    onClick = { datePreset = preset },
-                                    label = { Text(preset.label) },
-                                    shape = RoundedCornerShape(50)
-                                )
+                                CategoryChip(
+                                    label = preset.label,
+                                    color = null,
+                                    selected = datePreset == preset
+                                ) { datePreset = preset }
                             }
                         }
                         if (presentModes.isNotEmpty()) {
                             SectionLabel("Payment mode")
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 item {
-                                    FilterChip(
-                                        selected = effectiveMode == null,
-                                        onClick = { selectedMode = null },
-                                        label = { Text("All apps") },
-                                        shape = RoundedCornerShape(50)
-                                    )
+                                    CategoryChip(
+                                        label = "All apps",
+                                        color = null,
+                                        selected = effectiveMode == null
+                                    ) { selectedMode = null }
                                 }
                                 items(presentModes) { mode ->
-                                    FilterChip(
-                                        selected = effectiveMode == mode,
-                                        onClick = {
-                                            selectedMode =
-                                                if (effectiveMode == mode) null else mode
-                                        },
-                                        label = { Text(mode) },
-                                        shape = RoundedCornerShape(50)
-                                    )
+                                    CategoryChip(
+                                        label = mode,
+                                        color = null,
+                                        selected = effectiveMode == mode
+                                    ) {
+                                        selectedMode =
+                                            if (effectiveMode == mode) null else mode
+                                    }
                                 }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            PixelTonalTextField(
                                 value = minText,
                                 onValueChange = { minText = it },
-                                label = { Text("Min ₹") },
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
+                                placeholder = "Min ₹",
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Decimal
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            PixelTonalTextField(
                                 value = maxText,
                                 onValueChange = { maxText = it },
-                                label = { Text("Max ₹") },
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
+                                placeholder = "Max ₹",
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Decimal
                                 ),
@@ -1003,11 +1022,15 @@ private fun HomeScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
         }
 
         if (presentCategories.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
                     item {
                         CategoryChip(
                             label = "All",
@@ -1035,26 +1058,27 @@ private fun HomeScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = RoundedCornerShape(26.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        Modifier.padding(22.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ExpressivePolygonBadge(size = 54.dp, vertices = 8) {
-                            TraceVectorIcon(kind = TraceIconKind.ADD, size = 22.dp)
+                        ExpressivePolygonBadge(size = 76.dp, vertices = 8) {
+                            TraceVectorIcon(kind = TraceIconKind.ADD, size = 30.dp)
                         }
                         Text(
                             "Nothing here yet",
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            "Tap \"Add expense\" and log your first spend — " +
-                                "try ₹250 at Swiggy. Or turn on auto-tracking " +
-                                "in Profile and let your bank SMS do it.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "Try logging ₹250 at Swiggy, or turn on auto-tracking in Profile.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                        Spacer(Modifier.height(4.dp))
                         ExpressivePillButton(onClick = onAdd) {
                             Text("Add transaction")
                         }
@@ -1067,18 +1091,27 @@ private fun HomeScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = MaterialTheme.shapes.large,
+                    shape = RoundedCornerShape(26.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(18.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
-                            "No transactions match" +
+                            "No matching transactions",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Nothing matched" +
                                 (if (query.isNotBlank()) " \"$query\"" else "") +
                                 (effectiveCategory?.let { " in $it" } ?: "") + ".",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                        Spacer(Modifier.height(10.dp))
-                        ExpressiveOutlinedPillButton(
+                        Spacer(Modifier.height(12.dp))
+                        ExpressiveTonalPillButton(
                             onClick = {
                                 query = ""; selectedCategory = null
                                 datePreset = TransactionFilter.DatePreset.ALL
@@ -1093,25 +1126,18 @@ private fun HomeScreen(
         val grouped = filtered.groupBy { dayLabel(it.timestampMillis) }
         grouped.forEach { (label, dayTxs) ->
             item(key = "day-$label") {
-                Spacer(Modifier.height(6.dp))
-                SectionLabel(label)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    label,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
             }
             itemsIndexed(dayTxs, key = { _, tx -> tx.id }) { index, tx ->
-                val shape = when {
-                    dayTxs.size == 1 -> RoundedCornerShape(22.dp)
-                    index == 0 -> RoundedCornerShape(
-                        topStart = 22.dp, topEnd = 22.dp,
-                        bottomStart = 6.dp, bottomEnd = 6.dp
-                    )
-                    index == dayTxs.lastIndex -> RoundedCornerShape(
-                        topStart = 6.dp, topEnd = 6.dp,
-                        bottomStart = 22.dp, bottomEnd = 22.dp
-                    )
-                    else -> RoundedCornerShape(6.dp)
-                }
                 TransactionRow(
                     tx = tx,
-                    shape = shape,
+                    shape = segmentedShape(index, dayTxs.size),
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                         placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
@@ -1148,23 +1174,26 @@ internal fun CategoryChip(
     FilterChip(
         selected = selected,
         onClick = onClick,
+        leadingIcon = if (selected) {
+            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 14.dp) }
+        } else if (color != null) {
+            { Box(Modifier.size(8.dp).clip(CircleShape).background(color)) }
+        } else null,
         label = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (color != null) {
-                    Box(
-                        Modifier.size(8.dp).clip(CircleShape).background(color)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(label, maxLines = 1, softWrap = false)
-            }
+            Text(
+                label,
+                maxLines = 1,
+                softWrap = false,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+            )
         },
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-            selectedLabelColor = MaterialTheme.colorScheme.surface,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+            labelColor = MaterialTheme.colorScheme.onSurface
         ),
         border = null
     )
@@ -1177,13 +1206,17 @@ private fun BudgetCard(
     status: BudgetStatus,
     onChangeBudget: () -> Unit
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalTraceDarkTheme.current
     val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
     val cardText = MaterialTheme.colorScheme.onSurface
     val accent = TraceLime
     val warningColor = if (dark) BudgetWarningDark else BudgetWarning
+    val warningBg = if (dark) BudgetWarningBgDark else BudgetWarningBg
     val overColor = if (dark) BudgetOverDark else BudgetOver
+    val overBg = MaterialTheme.colorScheme.errorContainer
+    val overContent = MaterialTheme.colorScheme.onErrorContainer
     val safeGreen = if (dark) TracePositiveDark else TracePositive
+    val safeBg = if (dark) TracePositiveBgDark else TracePositiveBg
     val barColor = when (status.alert) {
         BudgetAlert.NONE -> accent
         BudgetAlert.WARNING -> warningColor
@@ -1194,22 +1227,24 @@ private fun BudgetCard(
         colors = CardDefaults.cardColors(
             containerColor = cardBg, contentColor = cardText
         ),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(26.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("Monthly budget", color = cardText.copy(alpha = 0.65f))
-                if (budgetPaise != null) {
-                    TextButton(onClick = onChangeBudget) { Text("Change") }
+                SectionLabel("Monthly budget")
+                if (budgetPaise != null && budgetPaise > 0L) {
+                    TextButton(onClick = onChangeBudget) {
+                        Text("Change", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            if (budgetPaise == null || status.leftPaise == null) {
+            if (budgetPaise == null || budgetPaise <= 0L || status.leftPaise == null) {
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "No budget set yet",
                     style = MaterialTheme.typography.titleLarge
@@ -1217,11 +1252,14 @@ private fun BudgetCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Set one and Trace will warn you here at 80% and 100%.",
-                    color = cardText.copy(alpha = 0.75f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(14.dp))
-                ExpressivePillButton(onClick = onChangeBudget) {
+                ExpressivePillButton(
+                    onClick = onChangeBudget,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
                     Text("Set monthly budget")
                 }
             } else {
@@ -1238,7 +1276,8 @@ private fun BudgetCard(
                 )
                 Text(
                     "${Money.formatPaise(spentPaise)} spent · $percentText% used",
-                    color = cardText.copy(alpha = 0.75f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
@@ -1249,7 +1288,7 @@ private fun BudgetCard(
                         .coerceAtLeast(1)
                     Spacer(Modifier.height(8.dp))
                     Surface(
-                        color = safeGreen.copy(alpha = 0.14f),
+                        color = safeBg,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
@@ -1257,41 +1296,48 @@ private fun BudgetCard(
                             "${Money.formatPaise(left / daysLeft)}/day safe to spend " +
                                 "· $daysLeft ${if (daysLeft == 1) "day" else "days"} left",
                             color = safeGreen,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 ExpressiveWavyProgressBar(
                     progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
                     color = barColor,
                     height = 14.dp,
+                    wavy = status.alert != BudgetAlert.NONE,
                     animateWave = status.alert != BudgetAlert.NONE
                 )
                 if (status.alert != BudgetAlert.NONE) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
-                        color = barColor.copy(alpha = 0.14f),
-                        shape = MaterialTheme.shapes.medium,
+                        color = if (status.alert == BudgetAlert.OVER) overBg else warningBg,
+                        contentColor = if (status.alert == BudgetAlert.OVER) overContent else warningColor,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            when (status.alert) {
-                                BudgetAlert.WARNING ->
-                                    "Heads up — you've used $percentText% of this " +
-                                        "month's budget."
-                                BudgetAlert.OVER ->
-                                    "Budget reached — you're at $percentText% of this " +
-                                        "month's budget."
-                                BudgetAlert.NONE -> ""
-                            },
-                            color = barColor,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            TraceVectorIcon(kind = TraceIconKind.WARNING, size = 18.dp)
+                            Text(
+                                when (status.alert) {
+                                    BudgetAlert.WARNING ->
+                                        "Heads up — you've used $percentText% of this " +
+                                            "month's budget."
+                                    BudgetAlert.OVER ->
+                                        "Budget reached — you're at $percentText% of this " +
+                                            "month's budget."
+                                    BudgetAlert.NONE -> ""
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
@@ -1309,33 +1355,47 @@ private fun saveBudget(repository: TraceRepository, paise: Long) {
 internal fun BudgetDialog(
     currentPaise: Long?,
     onDismiss: () -> Unit,
-    onSave: (Long) -> Unit
+    onSave: (Long) -> Unit,
+    title: String = "Monthly budget",
+    subtitle: String = "Set 0 to clear your monthly budget.",
+    placeholder: String = "Budget in ₹ (e.g. 10000)"
 ) {
     var text by remember {
         mutableStateOf(currentPaise?.let { Money.paiseToEditableText(it) } ?: "")
     }
-    AlertDialog(
+    PixelBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Monthly budget") },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("Budget in ₹ (e.g. 10000)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                Money.parseRupeesToPaise(text)?.let(onSave)
-            }) { Text("Save") }
-        },
-        dismissButton = {
+        title = title,
+        subtitle = subtitle
+    ) {
+        PixelTonalTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = placeholder,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            ExpressivePillButton(
+                onClick = {
+                    val trimmed = text.trim()
+                    if (trimmed == "0") {
+                        onSave(0L)
+                    } else {
+                        Money.parseRupeesToPaise(trimmed)?.let(onSave)
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+            ) { Text("Save") }
         }
-    )
+    }
 }
 
 @Composable
@@ -1345,7 +1405,7 @@ private fun TransactionRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalTraceDarkTheme.current
     val direction = Direction.fromName(tx.direction)
     val sign = when (direction) {
         Direction.DEBIT -> "-"
@@ -1366,31 +1426,30 @@ private fun TransactionRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 1.dp)
             .clip(shape)
             .clickable { onClick() },
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(categoryColor.copy(alpha = 0.16f)),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(categoryColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     initial,
                     color = categoryColor,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 19.sp
+                    fontSize = 17.sp
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     tx.merchant.ifBlank { "(no name)" },
@@ -1412,6 +1471,7 @@ private fun TransactionRow(
                         tx.note,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1421,7 +1481,7 @@ private fun TransactionRow(
             Text(
                 "$sign${Money.formatPaise(tx.amountPaise)}",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = amountColor
             )
         }
@@ -1449,7 +1509,7 @@ private fun SummaryScreen(repository: TraceRepository) {
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
@@ -1457,7 +1517,7 @@ private fun SummaryScreen(repository: TraceRepository) {
             shape = RoundedCornerShape(50)
         ) {
             Text(
-                monthName.uppercase(),
+                monthName,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -1469,7 +1529,8 @@ private fun SummaryScreen(repository: TraceRepository) {
         )
         Text(
             "net spent so far this month",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1495,27 +1556,38 @@ private fun SummaryScreen(repository: TraceRepository) {
         CategoryDonutCard(summary.byCategory, summary.totalSpentPaise)
         DailySpendBarsCard(dailySpendThisMonth(transactions))
 
-        Spacer(Modifier.height(4.dp))
-        SectionLabel("Where it went")
         if (summary.byCategory.isEmpty()) {
-            Text(
-                "No spending recorded this month yet. Add a transaction " +
-                    "or turn on auto-tracking in Profile, and the breakdown " +
-                    "will appear here.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionLabel("Where it went")
+                    Text(
+                        "No spending recorded this month yet. Add a transaction " +
+                            "or turn on auto-tracking in Profile, and the breakdown " +
+                            "will appear here.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         } else {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    SectionLabel("Where it went")
                     summary.byCategory.forEach { spend ->
                         val color = CategoryColors.forCategory(spend.category)
                         Column {
@@ -1526,20 +1598,21 @@ private fun SummaryScreen(repository: TraceRepository) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        Modifier.size(10.dp).clip(CircleShape)
+                                        Modifier.size(8.dp).clip(CircleShape)
                                             .background(color)
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(7.dp))
                                     Text(
                                         spend.category,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                                 Text(
                                     "${Money.formatPaise(spend.netPaise)} · " +
                                         "${(spend.shareOfTotal * 100).toInt()}%",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
@@ -1549,7 +1622,8 @@ private fun SummaryScreen(repository: TraceRepository) {
                             ExpressiveWavyProgressBar(
                                 progress = fraction,
                                 color = color,
-                                height = 12.dp,
+                                height = 14.dp,
+                                wavy = true,
                                 animateWave = false
                             )
                             CategoryBudgetRow(
@@ -1579,23 +1653,23 @@ private fun SummaryScreen(repository: TraceRepository) {
         }
         val recurring = remember(snapshots) { Insights.recurring(snapshots) }
         if (topMerchants.isNotEmpty() || momPercent != null || recurring.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            SectionLabel("Insights")
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    SectionLabel("Insights")
                     momPercent?.let { percent ->
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = MaterialTheme.shapes.medium
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 if (percent >= 0) {
@@ -1603,28 +1677,35 @@ private fun SummaryScreen(repository: TraceRepository) {
                                         "than last month so far."
                                 } else {
                                     "Spending is ${formatPercent(-percent)}% lower " +
-                                        "than last month so far. Nice."
+                                        "than last month so far."
                                 },
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(12.dp)
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)
                             )
                         }
                     }
                     if (topMerchants.isNotEmpty()) {
                         Text(
                             "Top merchants",
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         topMerchants.forEach { merchant ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("${merchant.merchant} ×${merchant.count}")
+                                Text(
+                                    "${merchant.merchant} ×${merchant.count}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                                 Text(
                                     Money.formatPaise(merchant.netPaise),
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
@@ -1632,17 +1713,23 @@ private fun SummaryScreen(repository: TraceRepository) {
                     if (recurring.isNotEmpty()) {
                         Text(
                             "Looks recurring",
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         recurring.forEach { item ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("${item.merchant} · ${item.monthsSeen} months")
+                                Text(
+                                    "${item.merchant} · ${item.monthsSeen} months",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                                 Text(
                                     "~${Money.formatPaise(item.typicalPaise)}/mo",
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
@@ -1655,19 +1742,21 @@ private fun SummaryScreen(repository: TraceRepository) {
             "Refunds reduce their category's spending. Money received " +
                 "and self-transfers don't count as spending.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
 
-        Spacer(Modifier.height(4.dp))
-        ExportCsvButton(transactions, modifier = Modifier.fillMaxWidth())
-        Text(
-            "Exports every transaction (all months) as a CSV file you " +
-                "can open in a spreadsheet. You choose where it goes — " +
-                "Trace needs no storage permission.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+        ExportCsvButton(
+            transactions,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
         )
-        Spacer(Modifier.height(24.dp))
+        Text(
+            "Covers all months via Android document picker without storage permission.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -1702,7 +1791,10 @@ private fun CategoryBudgetRow(
             style = MaterialTheme.typography.bodySmall
         )
         TextButton(onClick = { showDialog = true }) {
-            Text(if (budgetPaise == null) "Set budget" else "Change")
+            Text(
+                if (budgetPaise == null) "Set budget" else "Change",
+                fontWeight = FontWeight.Bold
+            )
         }
     }
     if (showDialog) {
@@ -1714,7 +1806,10 @@ private fun CategoryBudgetRow(
                 scope.launch {
                     repository.setCategoryBudgetPaise(category, paise)
                 }
-            }
+            },
+            title = "$category budget",
+            subtitle = "Set a monthly spending cap for $category (0 to clear).",
+            placeholder = "Budget in ₹ (e.g. 3000)"
         )
     }
 }
@@ -1725,7 +1820,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(26.dp),
         modifier = modifier
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -1774,16 +1869,16 @@ private fun AddEditScreen(
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (existing != null && existing.sourceBody.isNotBlank()) {
             val context = LocalContext.current
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1795,21 +1890,33 @@ private fun AddEditScreen(
                             if (existing.sourceSender.isNotBlank())
                                 " · ${existing.sourceSender}" else ""
                     )
-                    Text(
-                        existing.sourceBody,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            existing.sourceBody,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                     if (existing.source == "SMS" && existing.sourceSender.isNotBlank()) {
                         TextButton(onClick = {
                             runCatching {
                                 context.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse("sms:" + existing.sourceSender)
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("sms:" + existing.sourceSender)
                                     )
                                 )
                             }
-                        }) { Text("Open in Messages") }
+                        }) {
+                            Text("Open in Messages", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(4.dp))
+                            TraceVectorIcon(kind = TraceIconKind.OPEN_IN_NEW, size = 16.dp)
+                        }
                     }
                 }
             }
@@ -1819,105 +1926,173 @@ private fun AddEditScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Amount") },
-                    prefix = { Text("₹ ", style = MaterialTheme.typography.headlineMedium) },
-                    textStyle = MaterialTheme.typography.headlineMedium,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth()
+                Text(
+                    "Amount",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "₹",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PixelTonalTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        placeholder = "0.00",
+                        textStyle = MaterialTheme.typography.headlineMedium,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Text(
+                    "Merchant / who (e.g. Swiggy)",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PixelTonalTextField(
                     value = merchant,
                     onValueChange = {
                         merchant = it
                         if (!categoryTouched) category = Categories.categorise(it)
                     },
-                    label = { Text("Merchant / who (e.g. Swiggy)") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
+                    placeholder = "Swiggy, Uber, Rahul…",
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         }
 
-        SectionLabel("Type")
-        ExpressiveSegmentedRow(
-            options = Direction.entries,
-            selected = direction,
-            label = { it.label },
-            onSelect = { direction = it }
-        )
-
-        SectionLabel("Category")
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            allCategories.forEach { option ->
-                CategoryChip(
-                    label = option,
-                    color = CategoryColors.forCategory(option),
-                    selected = category == option
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SectionLabel("Type")
+                ExpressiveSegmentedRow(
+                    options = Direction.entries,
+                    selected = direction,
+                    label = { it.label },
+                    onSelect = { direction = it }
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SectionLabel("Category")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    category = option
-                    categoryTouched = true
+                    allCategories.forEach { option ->
+                        CategoryChip(
+                            label = option,
+                            color = CategoryColors.forCategory(option),
+                            selected = category == option
+                        ) {
+                            category = option
+                            categoryTouched = true
+                        }
+                    }
+                }
+                if (customCategories.size < Categories.MAX_FREE_CUSTOM) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PixelTonalTextField(
+                            value = newCustomCategory,
+                            onValueChange = { newCustomCategory = it },
+                            placeholder = "New custom category",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveTonalPillButton(
+                            onClick = {
+                                val name = newCustomCategory.trim()
+                                if (name.isNotEmpty() && name !in allCategories) {
+                                    scope.launch { repository.addCustomCategory(name) }
+                                    category = name
+                                    categoryTouched = true
+                                    newCustomCategory = ""
+                                }
+                            }
+                        ) { Text("Add") }
+                    }
+                    Text(
+                        "Free plan: up to ${Categories.MAX_FREE_CUSTOM} custom categories " +
+                            "(${customCategories.size} used).",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
 
-        if (customCategories.size < Categories.MAX_FREE_CUSTOM) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(
-                    value = newCustomCategory,
-                    onValueChange = { newCustomCategory = it },
-                    label = { Text("New custom category") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    "Note (optional)",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                ExpressiveOutlinedPillButton(
-                    onClick = {
-                        val name = newCustomCategory.trim()
-                        if (name.isNotEmpty() && name !in allCategories) {
-                            scope.launch { repository.addCustomCategory(name) }
-                            category = name
-                            categoryTouched = true
-                            newCustomCategory = ""
-                        }
-                    }
-                ) { Text("Add") }
+                PixelTonalTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = "Add a short note…",
+                    singleLine = false,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            Text(
-                "Free plan: up to ${Categories.MAX_FREE_CUSTOM} custom categories " +
-                    "(${customCategories.size} used).",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
         }
 
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text("Note (optional)") },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
 
         ExpressivePillButton(
             onClick = {
@@ -1958,66 +2133,88 @@ private fun AddEditScreen(
                     onDone()
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(56.dp)
+            modifier = Modifier.fillMaxWidth().height(54.dp)
         ) { Text(if (existing == null) "Save expense" else "Save changes") }
 
         ExpressiveOutlinedPillButton(
             onClick = onDone,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(48.dp)
         ) { Text("Cancel") }
 
         if (existing != null && existing.mergedCount > 0) {
-            Spacer(Modifier.height(4.dp))
-            ExpressiveOutlinedPillButton(
-                onClick = {
-                    scope.launch {
-                        repository.unmerge(existing.id)
-                        onDone()
-                    }
-                },
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Unmerge duplicates (${existing.mergedCount})") }
-            Text(
-                "Trace merged ${existing.mergedCount} duplicate " +
-                    "alert${if (existing.mergedCount == 1) "" else "s"} into this one. " +
-                    "Unmerging shows them again as separate transactions.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExpressiveTonalPillButton(
+                        onClick = {
+                            scope.launch {
+                                repository.unmerge(existing.id)
+                                onDone()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        TraceVectorIcon(kind = TraceIconKind.SPLIT, size = 18.dp)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Unmerge duplicates (${existing.mergedCount})")
+                    }
+                    Text(
+                        "Trace merged ${existing.mergedCount} duplicate " +
+                            "alert${if (existing.mergedCount == 1) "" else "s"} into this one. " +
+                            "Unmerging shows them again as separate transactions.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
 
         if (existing != null) {
-            Spacer(Modifier.height(4.dp))
-            ExpressiveOutlinedPillButton(
+            ExpressiveDangerTonalButton(
                 onClick = { confirmDelete = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
-            ) { Text("Delete this transaction") }
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                TraceVectorIcon(kind = TraceIconKind.DELETE, size = 18.dp)
+                Spacer(Modifier.width(7.dp))
+                Text("Delete this transaction")
+            }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
     }
 
     if (confirmDelete && existing != null) {
-        AlertDialog(
+        PixelBottomSheet(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete transaction?") },
-            text = { Text("You can undo this right after deleting.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    scope.launch {
-                        repository.deleteTransaction(existing)
-                        onDeleted?.invoke(existing)
-                        onDone()
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = {
+            title = "Delete transaction?",
+            subtitle = "You can undo this right after deleting."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressiveDangerTonalButton(
+                    onClick = {
+                        confirmDelete = false
+                        scope.launch {
+                            repository.deleteTransaction(existing)
+                            onDeleted?.invoke(existing)
+                            onDone()
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Delete") }
             }
-        )
+        }
     }
 }

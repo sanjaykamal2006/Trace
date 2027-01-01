@@ -9,6 +9,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -16,116 +18,120 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Trace Material 3 Expressive theme.
- *
- * Preserves Trace's warm neutral + lime fintech grammar while adopting
- * Material 3 Expressive tonal surface hierarchy, spring MotionScheme,
- * generous corner radii, and tabular display typography.
+ * Trace Android 16-18 Pixel Expressive theme.
+ * Matches trace-pixel-preview.html 1:1 with borderless tonal surface hierarchy,
+ * Material 3 Expressive MotionScheme, generous corner radii, and tabular numerals.
  */
 
 val TraceLime = Color(0xFF9FE870)
 val TraceForest = Color(0xFF163300)
 val TraceAccentLight = TraceLime
 val TraceAccentDark = TraceLime
-val TracePositive = Color(0xFF238642)
-val TracePositiveDark = Color(0xFF5AD67D)
-val BudgetWarning = Color(0xFFD97706)
-val BudgetWarningDark = Color(0xFFF5A623)
-val BudgetOver = Color(0xFFC0392B)
-val BudgetOverDark = Color(0xFFFF6B5E)
+val TracePositive = Color(0xFF15803D)
+val TracePositiveBg = Color(0xFFDCFCE7)
+val TracePositiveDark = Color(0xFF6EE7B7)
+val TracePositiveBgDark = Color(0xFF113524)
+val BudgetWarning = Color(0xFFB45309)
+val BudgetWarningBg = Color(0xFFFEF3C7)
+val BudgetWarningDark = Color(0xFFFBBF24)
+val BudgetWarningBgDark = Color(0xFF3A2A0A)
+val BudgetOver = Color(0xFFBA1A1A)
+val BudgetOverDark = Color(0xFFFFB4AB)
+
+val LocalTraceDarkTheme = staticCompositionLocalOf { false }
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF141612),
+    primary = Color(0xFF2A6317),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE3F5D3),
-    onPrimaryContainer = Color(0xFF173306),
-    secondary = Color(0xFF42493D),
+    primaryContainer = Color(0xFFBDF295),
+    onPrimaryContainer = Color(0xFF0B2002),
+    secondary = Color(0xFF424D3A),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEAECE5),
-    onSecondaryContainer = Color(0xFF181C15),
-    tertiary = Color(0xFF2B6B16),
+    secondaryContainer = Color(0xFFD7E7CA),
+    onSecondaryContainer = Color(0xFF13200D),
+    tertiary = Color(0xFF2A6317),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFCFF4B3),
-    onTertiaryContainer = Color(0xFF102A04),
-    background = Color(0xFFF7F7F4),
-    onBackground = Color(0xFF121310),
-    surface = Color(0xFFF7F7F4),
-    onSurface = Color(0xFF121310),
-    surfaceVariant = Color(0xFFEAEAE3),
-    onSurfaceVariant = Color(0xFF63645D),
+    tertiaryContainer = Color(0xFFBDF295),
+    onTertiaryContainer = Color(0xFF0B2002),
+    background = Color(0xFFF7F9F4),
+    onBackground = Color(0xFF181C16),
+    surface = Color(0xFFEBEFE6),
+    onSurface = Color(0xFF181C16),
+    surfaceVariant = Color(0xFFE4E9DF),
+    onSurfaceVariant = Color(0xFF555D51),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFF1F1EC),
-    surfaceContainerHigh = Color(0xFFE9EAE3),
-    surfaceContainerHighest = Color(0xFFE0E1D9),
-    outline = Color(0xFFC3C4BC),
-    outlineVariant = Color(0xFFE3E4DC),
-    error = BudgetOver,
+    surfaceContainerLow = Color(0xFFF1F4EC),
+    surfaceContainer = Color(0xFFEBEFE6),
+    surfaceContainerHigh = Color(0xFFE4E9DF),
+    surfaceContainerHighest = Color(0xFFDDE3D7),
+    outline = Color(0xFF73796D),
+    outlineVariant = Color(0xFFC3C8BC),
+    error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFCE4E0),
-    onErrorContainer = Color(0xFF69180F),
-    inverseSurface = Color(0xFF141612),
-    inverseOnSurface = Color(0xFFF7F7F4),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF232721),
+    inverseOnSurface = Color(0xFFF1F5EC),
     inversePrimary = TraceLime
 )
 
 private val DarkColors = darkColorScheme(
     primary = TraceLime,
-    onPrimary = Color(0xFF0E2004),
-    primaryContainer = Color(0xFF233A16),
-    onPrimaryContainer = Color(0xFFD6F5BE),
+    onPrimary = Color(0xFF112806),
+    primaryContainer = Color(0xFF234B12),
+    onPrimaryContainer = Color(0xFFBDF295),
     secondary = Color(0xFFC5C9BE),
     onSecondary = Color(0xFF181A15),
-    secondaryContainer = Color(0xFF272A24),
-    onSecondaryContainer = Color(0xFFE6E9E0),
-    tertiary = Color(0xFFB3EE8A),
-    onTertiary = Color(0xFF0E2403),
-    tertiaryContainer = Color(0xFF264415),
-    onTertiaryContainer = Color(0xFFD4F5BD),
-    background = Color(0xFF0B0C0A),
-    onBackground = Color(0xFFF4F4F0),
-    surface = Color(0xFF0B0C0A),
-    onSurface = Color(0xFFF4F4F0),
-    surfaceVariant = Color(0xFF222420),
-    onSurfaceVariant = Color(0xFF9E9F97),
-    surfaceContainerLowest = Color(0xFF070806),
-    surfaceContainerLow = Color(0xFF141512),
-    surfaceContainer = Color(0xFF1B1C18),
-    surfaceContainerHigh = Color(0xFF242621),
-    surfaceContainerHighest = Color(0xFF2E302B),
-    outline = Color(0xFF3E403A),
-    outlineVariant = Color(0xFF272924),
-    error = BudgetOverDark,
-    onError = Color(0xFF3D0A06),
-    errorContainer = Color(0xFF5A1D16),
-    onErrorContainer = Color(0xFFFFDAD4),
-    inverseSurface = Color(0xFFF4F4F0),
-    inverseOnSurface = Color(0xFF121310),
-    inversePrimary = Color(0xFF2A6B15)
+    secondaryContainer = Color(0xFF35472C),
+    onSecondaryContainer = Color(0xFFD7E7CA),
+    tertiary = TraceLime,
+    onTertiary = Color(0xFF112806),
+    tertiaryContainer = Color(0xFF234B12),
+    onTertiaryContainer = Color(0xFFBDF295),
+    background = Color(0xFF11140F),
+    onBackground = Color(0xFFE6EAE1),
+    surface = Color(0xFF1D211B),
+    onSurface = Color(0xFFE6EAE1),
+    surfaceVariant = Color(0xFF272B24),
+    onSurfaceVariant = Color(0xFFAEB6A8),
+    surfaceContainerLowest = Color(0xFF0C0E0A),
+    surfaceContainerLow = Color(0xFF191D17),
+    surfaceContainer = Color(0xFF1D211B),
+    surfaceContainerHigh = Color(0xFF272B24),
+    surfaceContainerHighest = Color(0xFF32372F),
+    outline = Color(0xFF8D9386),
+    outlineVariant = Color(0xFF43493E),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF410002),
+    errorContainer = Color(0xFF5C1414),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFE6EAE1),
+    inverseOnSurface = Color(0xFF181C16),
+    inversePrimary = Color(0xFF2A6317)
 )
 
 /**
- * Distinct, muted colour per category. Used for the merchant-initial
- * avatar, filter chips and the summary bars — the same colour for the
- * same category everywhere, so Food is always burnt orange.
+ * Distinct colour per category matching trace-pixel-preview.html.
+ * Used for the merchant-initial avatar, filter chips and summary bars.
  */
 object CategoryColors {
     private val builtIn: Map<String, Color> = mapOf(
-        "Food" to Color(0xFFD96C33),
-        "Travel" to Color(0xFF3E7CB1),
-        "Shopping" to Color(0xFF9B5DE5),
-        "Recharge & Bills" to Color(0xFFD9A441),
-        "Groceries" to Color(0xFF4C956C),
-        "Entertainment" to Color(0xFFC7517A),
-        "Health" to Color(0xFFD64550),
-        "Education" to Color(0xFF2A9D8F),
-        "Transfer" to Color(0xFF6C7A89),
-        "Other" to Color(0xFF8A7B68),
-        "Uncategorised" to Color(0xFF9A958C)
+        "Food" to Color(0xFFE97451),
+        "Travel" to Color(0xFF3B82F6),
+        "Shopping" to Color(0xFFA855F7),
+        "Recharge & Bills" to Color(0xFF06B6D4),
+        "Groceries" to Color(0xFF22C55E),
+        "Entertainment" to Color(0xFFEC4899),
+        "Health" to Color(0xFFEF4444),
+        "Education" to Color(0xFF6366F1),
+        "Transfers" to Color(0xFF64748B),
+        "Transfer" to Color(0xFF64748B),
+        "Other" to Color(0xFF78716C),
+        "Uncategorised" to Color(0xFF9CA3AF)
     )
 
     private val spare: List<Color> = listOf(
-        Color(0xFF7F6A93), Color(0xFFB5654D), Color(0xFF5B8C5A),
+        Color(0xFF10B981), Color(0xFF7F6A93), Color(0xFFB5654D),
         Color(0xFF4D7EA8), Color(0xFFA8577E), Color(0xFF8C7A3C)
     )
 
@@ -134,79 +140,77 @@ object CategoryColors {
             ?: spare[kotlin.math.abs(category.hashCode()) % spare.size]
 }
 
-/** Expressive scale: confident display figures with tabular numerals. */
 private val TraceTypography = Typography(
     displayLarge = TextStyle(
-        fontSize = 48.sp,
-        lineHeight = 52.sp,
+        fontSize = 40.sp,
+        lineHeight = 44.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.6).sp,
+        letterSpacing = (-1.3).sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
-        fontSize = 34.sp,
-        lineHeight = 38.sp,
+        fontSize = 30.sp,
+        lineHeight = 35.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.0).sp,
+        letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontSize = 32.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 33.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.8).sp
+        letterSpacing = (-0.6).sp
     ),
     headlineMedium = TextStyle(
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.5).sp
     ),
     headlineSmall = TextStyle(
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.ExtraBold,
         fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.Bold,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Bold
     ),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum"),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontFeatureSettings = "tnum"),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum"),
     labelLarge = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Bold
     )
 )
 
 private val TraceShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -215,10 +219,12 @@ fun TraceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    MaterialExpressiveTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = TraceTypography,
-        shapes = TraceShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalTraceDarkTheme provides darkTheme) {
+        MaterialExpressiveTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = TraceTypography,
+            shapes = TraceShapes,
+            content = content
+        )
+    }
 }

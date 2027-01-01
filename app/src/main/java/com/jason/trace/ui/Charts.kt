@@ -39,9 +39,9 @@ import com.jason.trace.core.Money
 import java.util.Calendar
 
 /**
- * Summary charts & BudgetGauge rebuilt with Material 3 Expressive:
- * tonal surfaceContainerLow cards, spring MotionScheme animations,
- * and consistent CategoryColors.
+ * Summary charts & BudgetGauge matching trace-pixel-preview.html:
+ * borderless tonal surfaceContainerLow cards, spring MotionScheme animations,
+ * and Pixel category palette.
  */
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -57,16 +57,16 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(26.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(132.dp)) {
-                    val stroke = 20.dp.toPx()
+                Canvas(Modifier.size(120.dp)) {
+                    val stroke = 16.dp.toPx()
                     val arcSize = Size(size.width - stroke, size.height - stroke)
                     val topLeft = Offset(stroke / 2, stroke / 2)
                     var start = -90f
@@ -90,7 +90,7 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                     Text(
                         Money.formatPaise(totalPaise),
                         fontWeight = FontWeight.ExtraBold,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         "spent",
@@ -99,10 +99,10 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                     )
                 }
             }
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(14.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 byCategory.take(5).forEach { spend ->
                     Row(
@@ -115,20 +115,21 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
-                                Modifier.size(10.dp).clip(CircleShape)
+                                Modifier.size(8.dp).clip(CircleShape)
                                     .background(CategoryColors.forCategory(spend.category))
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
                                 spend.category,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
@@ -145,7 +146,6 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
     }
 }
 
-/** Daily spend bars for the current month up to today with spring bar transitions. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DailySpendBarsCard(dailyPaise: List<Long>) {
@@ -156,18 +156,18 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(26.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Daily spend", style = MaterialTheme.typography.titleMedium)
+                SectionLabel("Daily spend")
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
@@ -178,10 +178,10 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().height(104.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.fillMaxWidth().height(92.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 dailyPaise.forEachIndexed { index, amount ->
@@ -193,19 +193,24 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
                     )
                     Box(
                         Modifier.weight(1f)
-                            .height((8 + animatedFraction * 92).dp)
-                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                            .height(if (amount <= 0) 4.dp else (8 + animatedFraction * 80).dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 6.dp, topEnd = 6.dp,
+                                    bottomStart = 2.dp, bottomEnd = 2.dp
+                                )
+                            )
                             .background(
                                 when {
-                                    amount <= 0 -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    amount <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
                                     index == todayIndex -> TraceLime
-                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
                                 }
                             )
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -226,7 +231,6 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
     }
 }
 
-/** Net spend per day of the current month, day 1..today. */
 fun dailySpendThisMonth(
     transactions: List<com.jason.trace.data.TransactionEntity>
 ): List<Long> {
@@ -251,9 +255,6 @@ fun dailySpendThisMonth(
     return days.map { it.coerceAtLeast(0) }
 }
 
-/**
- * Semicircular budget gauge with Material 3 Expressive spring sweep.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BudgetGauge(
@@ -269,11 +270,11 @@ fun BudgetGauge(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
-        modifier = Modifier.fillMaxWidth().height(162.dp).padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().height(126.dp).padding(top = 6.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Canvas(Modifier.size(width = 248.dp, height = 132.dp)) {
-            val stroke = 22.dp.toPx()
+        Canvas(Modifier.size(width = 210.dp, height = 114.dp)) {
+            val stroke = 16.dp.toPx()
             val arcSize = Size(size.width - stroke, (size.height - stroke) * 2)
             val topLeft = Offset(stroke / 2, stroke / 2)
             drawArc(
@@ -303,12 +304,14 @@ fun BudgetGauge(
         ) {
             Text(
                 centreText,
-                style = MaterialTheme.typography.displayMedium
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold
             )
             Text(
                 subText,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
             )
         }
     }

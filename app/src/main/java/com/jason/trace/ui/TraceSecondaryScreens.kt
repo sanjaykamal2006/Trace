@@ -11,7 +11,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,16 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,18 +60,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.jason.trace.core.BillSplit
 import com.jason.trace.core.BackupCodec
 import com.jason.trace.core.BackupCrypto
 import com.jason.trace.core.BackupData
 import com.jason.trace.core.BackupException
+import com.jason.trace.core.BillSplit
+import com.jason.trace.core.CsvExport
 import com.jason.trace.core.CsvImport
 import com.jason.trace.core.Direction
 import com.jason.trace.core.Money
+import com.jason.trace.core.TxSnapshot
 import com.jason.trace.core.XlsxImport
 import com.jason.trace.data.TraceDatabase
 import com.jason.trace.data.TraceRepository
@@ -88,6 +88,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun TransactionEntity.toExportSnapshot() = TxSnapshot(
+    amountPaise = amountPaise,
+    merchant = merchant,
+    category = category,
+    direction = Direction.fromName(direction),
+    timestampMillis = timestampMillis,
+    note = note,
+    source = source,
+    mode = mode
+)
+
 // ---------------------------------------------------------------- Review queue
 
 @Composable
@@ -99,34 +110,37 @@ internal fun ReviewScreen(
     val pending by repository.pendingReview.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(
             "Trace couldn't read these messages, so it kept them instead " +
                 "of dropping them. Tap \"Add manually\" to enter one by hand, " +
                 "or \"Ignore\" if it's not a payment.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         if (pending.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(26.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ExpressivePolygonBadge(size = 54.dp, vertices = 8) {
-                        TraceVectorIcon(kind = TraceIconKind.CHECK, size = 22.dp)
+                    ExpressivePolygonBadge(size = 76.dp, vertices = 8) {
+                        TraceVectorIcon(kind = TraceIconKind.CHECK, size = 30.dp)
                     }
                     Text("All caught up", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "When a bank SMS doesn't fit any format Trace knows, " +
-                            "it will show up here.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "No unparsed payment SMS waiting for review.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -142,11 +156,11 @@ internal fun ReviewScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = RoundedCornerShape(26.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        Modifier.padding(18.dp),
+                        Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -155,14 +169,15 @@ internal fun ReviewScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
                                     item.sender,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                                 )
                             }
                             Text(
@@ -172,8 +187,8 @@ internal fun ReviewScreen(
                             )
                         }
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -185,29 +200,31 @@ internal fun ReviewScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExpressivePillButton(
                                 onClick = { onAddManually(item) },
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                             ) { Text("Add manually") }
                             ExpressiveOutlinedPillButton(
                                 onClick = {
                                     scope.launch { repository.markUnparsedIgnored(item.id) }
                                 },
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                             ) { Text("Ignore") }
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
+            item { Spacer(Modifier.height(8.dp)) }
         }
         ExpressiveOutlinedPillButton(
             onClick = onBack,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(48.dp)
         ) { Text("Back to Home") }
         Spacer(Modifier.height(12.dp))
     }
 }
 
-// ---------------------------------------------------------------- About / Settings
+// ---------------------------------------------------------------- Profile / Settings
 
 @Composable
 internal fun AboutScreen(
@@ -221,260 +238,79 @@ internal fun AboutScreen(
     appLockEnabled: Boolean,
     onToggleAppLock: (Boolean) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val transactions by repository.transactions.collectAsState(initial = emptyList())
-    var confirmClear by remember { mutableStateOf(false) }
-    var cleared by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        ProfileCard(repository)
-        SectionLabel("Settings")
-
-        AboutCard(title = "Appearance") {
-            val themeMode by repository
-                .observeSetting(TraceDatabase.KEY_THEME_MODE)
-                .collectAsState(initial = null)
-            val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
-            val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
-            ExpressiveSegmentedRow(
-                options = modes,
-                selected = currentMode,
-                label = { it.second },
-                onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
-            )
-        }
-
-        AboutCard(title = "Auto-tracking") {
-            Text(
-                when (autoTrackingEnabled) {
-                    true -> "On — Trace reads new bank and payment SMS as they " +
-                        "arrive and turns them into expenses."
-                    false -> "Off — manual entry only. Turn it on any time; " +
-                        "Trace will ask for SMS permission."
-                    null -> "Not set yet."
-                }
-            )
-            if (autoTrackingEnabled != true) {
-                ExpressivePillButton(onClick = onEnableAutoTracking) {
-                    Text("Enable auto-tracking")
-                }
-            }
-            if (autoTrackingEnabled == true) {
-                ExpressiveOutlinedPillButton(
-                    onClick = onImportSms,
-                    enabled = importState !is ImportState.Running
-                ) {
-                    Text(
-                        if (importState is ImportState.Running) "Importing…"
-                        else "Import last 90 days of SMS"
-                    )
-                }
-            }
-            when (val state = importState) {
-                is ImportState.Running -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ExpressiveMorphingLoader(size = 38.dp)
-                        Text(
-                            "Importing… ${state.checked} messages checked so far.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-                is ImportState.Done -> Text(
-                    "Done. Checked ${state.result.checked} messages: " +
-                        "${state.result.imported} new expenses added, " +
-                        "${state.result.merged} already in Trace (skipped), " +
-                        "${state.result.needsReview} need your review, " +
-                        "${state.result.ignored} ignored." +
-                        (if (state.result.topReviewSenders.isNotEmpty()) {
-                            "\nReview senders: " + state.result.topReviewSenders
-                                .joinToString(", ") { "${it.first} (${it.second})" }
-                        } else "") +
-                        if (state.result.topIgnoredSenders.isNotEmpty()) {
-                            "\nTop ignored senders: " +
-                                state.result.topIgnoredSenders
-                                    .joinToString(", ") { "${it.first} (${it.second})" }
-                        } else ""
-                )
-                null -> {}
-            }
-            if (pendingReviewCount > 0) {
-                ExpressiveOutlinedPillButton(onClick = onOpenReview) {
-                    Text("Review queue ($pendingReviewCount)")
-                }
-            }
-        }
-
-        AboutCard(title = "Payment notifications") {
-            val context = LocalContext.current
-            var listenerOn by remember {
-                mutableStateOf(
-                    NotificationManagerCompat
-                        .getEnabledListenerPackages(context)
-                        .contains(context.packageName)
-                )
-            }
-            val lifecycleOwner = context as? ComponentActivity
-            DisposableEffect(lifecycleOwner) {
-                val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        listenerOn = NotificationManagerCompat
-                            .getEnabledListenerPackages(context)
-                            .contains(context.packageName)
-                    }
-                }
-                owner.lifecycle.addObserver(observer)
-                onDispose { owner.lifecycle.removeObserver(observer) }
-            }
-            Text(
-                if (listenerOn) {
-                    "On — Trace also reads GPay, PhonePe, Paytm and bank " +
-                        "app notifications, so a payment is caught even " +
-                        "when its SMS is late. Duplicates merge with SMS."
-                } else {
-                    "Off — optional extra. Turn it on and Trace reads " +
-                        "only payment and bank app notifications (never " +
-                        "chats or mail), on this phone only."
-                }
-            )
-            ExpressiveOutlinedPillButton(
-                onClick = {
-                    context.startActivity(
-                        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                    )
-                }
-            ) {
-                Text(
-                    if (listenerOn) "Manage notification access"
-                    else "Turn on notification access"
-                )
-            }
-        }
-
-        AboutCard(title = "Your data") {
-            Text(
-                "Everything is stored only on this phone, in a local " +
-                    "database. No account, no cloud, no analytics, no ads."
-            )
-            ExportCsvButton(transactions, modifier = Modifier.fillMaxWidth())
-            ImportCsvButton(repository)
-            BackupButtons(repository)
-            BackupReminder(repository, transactions.size)
-            if (cleared) Text("All transactions deleted.")
-            ExpressiveOutlinedPillButton(
-                onClick = { confirmClear = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
-            ) { Text("Delete all transactions") }
-        }
-
-        AboutCard(title = "Budget alerts") {
-            var alertsOn by remember { mutableStateOf(true) }
-            LaunchedEffect(Unit) {
-                alertsOn = repository.isBudgetAlertsEnabled()
-            }
-            val notificationPermission = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Notify at 80% and 100% of budget",
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = alertsOn,
-                    onCheckedChange = { enabled ->
-                        alertsOn = enabled
-                        scope.launch {
-                            repository.setBudgetAlertsEnabled(enabled)
-                        }
-                        if (enabled && Build.VERSION.SDK_INT >= 33) {
-                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }
-                )
-            }
-            Text(
-                "A local notification from Trace itself — nothing " +
-                    "leaves your phone.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        AboutCard(title = "App lock") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Require fingerprint or screen lock",
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = appLockEnabled,
-                    onCheckedChange = onToggleAppLock
-                )
-            }
-            Text(
-                "When on, Trace locks on opening and after 30 seconds " +
-                    "in the background. Turning it on or off asks you " +
-                    "to authenticate first.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Delete all transactions?") },
-            text = {
-                Text(
-                    "Every transaction in Trace will be permanently deleted. " +
-                        "There is no undo — export an encrypted backup " +
-                        "first if you want a copy."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    scope.launch {
-                        repository.clearAllTransactions()
-                        cleared = true
-                    }
-                }) { Text("Delete all") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun ImportCsvButton(repository: TraceRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(
+    val transactions by repository.transactions.collectAsState(initial = emptyList())
+    val themeMode by repository
+        .observeSetting(TraceDatabase.KEY_THEME_MODE)
+        .collectAsState(initial = null)
+    var alertsOn by remember { mutableStateOf(true) }
+    var lastBackupAt by remember { mutableStateOf<Long?>(null) }
+    var backupLoaded by remember { mutableStateOf(false) }
+
+    var confirmClear by remember { mutableStateOf(false) }
+    var showExportPassword by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf<String?>(null) }
+    var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingRestore by remember { mutableStateOf<BackupData?>(null) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        alertsOn = repository.isBudgetAlertsEnabled()
+        lastBackupAt = repository.lastBackupAt()
+        backupLoaded = true
+    }
+
+    var listenerOn by remember {
+        mutableStateOf(
+            NotificationManagerCompat
+                .getEnabledListenerPackages(context)
+                .contains(context.packageName)
+        )
+    }
+    val lifecycleOwner = context as? ComponentActivity
+    DisposableEffect(lifecycleOwner) {
+        val owner = lifecycleOwner ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                listenerOn = NotificationManagerCompat
+                    .getEnabledListenerPackages(context)
+                    .contains(context.packageName)
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val rows = transactions.map { it.toExportSnapshot() }
+            val csv = CsvExport.toCsv(rows)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(csv.toByteArray(Charsets.UTF_8))
+                    } ?: error("no stream")
+                }.isSuccess
+            }
+            Toast.makeText(
+                context,
+                if (ok) "Exported ${rows.size} transactions"
+                else "Could not save CSV here",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val csvImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -503,62 +339,15 @@ private fun ImportCsvButton(repository: TraceRepository) {
             ).show()
         }
     }
-    ExpressiveOutlinedPillButton(
-        onClick = {
-            launcher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*"))
-        },
-        modifier = Modifier.fillMaxWidth()
-    ) { Text("Import statement (CSV / XLSX)") }
-}
 
-@Composable
-private fun BackupReminder(repository: TraceRepository, transactionCount: Int) {
-    var lastBackupAt by remember { mutableStateOf<Long?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        lastBackupAt = repository.lastBackupAt()
-        loaded = true
-    }
-    if (!loaded || transactionCount == 0) return
-    val thirtyDays = 30L * 24 * 60 * 60 * 1000
-    val stale = lastBackupAt == null ||
-        System.currentTimeMillis() - lastBackupAt!! > thirtyDays
-    if (stale) {
-        Text(
-            if (lastBackupAt == null) {
-                "Tip: export an encrypted backup so a lost phone " +
-                    "doesn't mean lost history."
-            } else {
-                "Your last encrypted backup is over a month old — " +
-                    "worth exporting a fresh one."
-            },
-            color = MaterialTheme.colorScheme.error
-        )
-    }
-}
-
-@Composable
-private fun BackupButtons(repository: TraceRepository) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var showExportPassword by remember { mutableStateOf(false) }
-    var exportPassword by remember { mutableStateOf<String?>(null) }
-    var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var pendingRestore by remember { mutableStateOf<BackupData?>(null) }
-    var backupMessage by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-
-    val exportLauncher = rememberLauncherForActivityResult(
+    val backupExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         val password = exportPassword
         exportPassword = null
         if (uri == null || password == null) return@rememberLauncherForActivityResult
         scope.launch {
-            busy = true
+            backupBusy = true
             val result = runCatching {
                 val data = repository.exportBackupData()
                 val bytes = withContext(Dispatchers.IO) {
@@ -573,18 +362,23 @@ private fun BackupButtons(repository: TraceRepository) {
                 }
                 data.transactions.size
             }
-            busy = false
-            if (result.isSuccess) repository.markBackupDone()
-            toast(
+            backupBusy = false
+            if (result.isSuccess) {
+                repository.markBackupDone()
+                lastBackupAt = System.currentTimeMillis()
+            }
+            Toast.makeText(
+                context,
                 result.fold(
                     onSuccess = { "Encrypted backup saved ($it transactions)" },
                     onFailure = { "Backup failed — try a different location" }
-                )
-            )
+                ),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
-    val restoreLauncher = rememberLauncherForActivityResult(
+    val backupRestoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -594,70 +388,496 @@ private fun BackupButtons(repository: TraceRepository) {
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }.getOrNull()
             }
-            if (bytes == null) toast("Could not read that file")
-            else restoreBytes = bytes
+            if (bytes == null) {
+                Toast.makeText(context, "Could not read that file", Toast.LENGTH_LONG).show()
+            } else {
+                restoreBytes = bytes
+            }
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val thirtyDays = 30L * 24 * 60 * 60 * 1000
+    val backupOverdue = backupLoaded && transactions.isNotEmpty() &&
+        (lastBackupAt == null || System.currentTimeMillis() - lastBackupAt!! > thirtyDays)
+
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        ExpressiveOutlinedPillButton(
-            onClick = { showExportPassword = true },
-            enabled = !busy,
-            modifier = Modifier.weight(1f)
-        ) { Text("Export backup") }
-        ExpressiveOutlinedPillButton(
-            onClick = { restoreLauncher.launch(arrayOf("*/*")) },
-            enabled = !busy,
-            modifier = Modifier.weight(1f)
-        ) { Text("Restore") }
-    }
-    if (busy) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ExpressiveMorphingLoader(size = 32.dp)
-            Text("Encrypting / decrypting backup…", style = MaterialTheme.typography.bodySmall)
+        ProfileCard(repository)
+
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+            SectionLabel("Appearance")
         }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = segmentedShape(0, 1),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PixelPrefRow(
+                    icon = TraceIconKind.PALETTE,
+                    title = "Theme",
+                    subtitle = "Matches Pixel system theme or forces Light / Dark"
+                )
+                val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+                val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
+                ExpressiveSegmentedRow(
+                    options = modes,
+                    selected = currentMode,
+                    label = { it.second },
+                    onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+            SectionLabel("Auto-tracking")
+        }
+        val autoCount = if (pendingReviewCount > 0) 3 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(0, autoCount),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SMS,
+                        title = "Bank & UPI SMS parser",
+                        subtitle = when (autoTrackingEnabled) {
+                            true -> "Status: On — reads payment alerts on-device"
+                            false -> "Status: Off — manual entry only"
+                            null -> "Not set yet — manual entry until enabled"
+                        }
+                    )
+                    if (autoTrackingEnabled != true) {
+                        ExpressivePillButton(
+                            onClick = onEnableAutoTracking,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("Enable auto-tracking") }
+                    } else {
+                        when (val state = importState) {
+                            is ImportState.Running -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    ExpressiveMorphingLoader(size = 40.dp)
+                                    Text(
+                                        "Importing… ${state.checked} messages checked so far.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            else -> {
+                                ExpressiveTonalPillButton(
+                                    onClick = onImportSms,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) { Text("Import last 90 days of SMS") }
+                            }
+                        }
+                        if (importState is ImportState.Done) {
+                            val state = importState
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Checked ${state.result.checked} · " +
+                                        "Imported ${state.result.imported} · " +
+                                        "Merged ${state.result.merged} · " +
+                                        "Needs review ${state.result.needsReview} · " +
+                                        "Ignored ${state.result.ignored}" +
+                                        (if (state.result.topReviewSenders.isNotEmpty()) {
+                                            "\nReview senders: " + state.result.topReviewSenders
+                                                .joinToString(", ") { "${it.first} (${it.second})" }
+                                        } else "") +
+                                        (if (state.result.topIgnoredSenders.isNotEmpty()) {
+                                            "\nTop ignored: " + state.result.topIgnoredSenders
+                                                .joinToString(", ") { "${it.first} (${it.second})" }
+                                        } else ""),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(11.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(1, autoCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(1, autoCount))
+                    .clickable {
+                        context.startActivity(
+                            Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        )
+                    }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.NOTIFICATIONS,
+                        title = "Payment notifications",
+                        subtitle = if (listenerOn) {
+                            "Status: On — catches GPay, PhonePe & Paytm alerts"
+                        } else {
+                            "Status: Off — optional extra for payment app alerts"
+                        },
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            if (pendingReviewCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedShape(2, autoCount),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(segmentedShape(2, autoCount))
+                        .clickable { onOpenReview() }
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.REVIEW,
+                            title = "Review queue",
+                            subtitle = "$pendingReviewCount unparsed SMS waiting for review",
+                            trailing = {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        pendingReviewCount.toString(),
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+            SectionLabel("Your data")
+        }
+        val dataCount = if (backupOverdue) 6 else 5
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(0, dataCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(0, dataCount))
+                    .clickable {
+                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                        csvExportLauncher.launch("trace-expenses-$stamp.csv")
+                    }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.DOWNLOAD,
+                        title = "Export CSV (${transactions.size})",
+                        subtitle = "No account, no cloud, no analytics, no ads",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(1, dataCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(1, dataCount))
+                    .clickable {
+                        csvImportLauncher.launch(
+                            arrayOf("text/csv", "text/comma-separated-values", "*/*")
+                        )
+                    }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.UPLOAD_FILE,
+                        title = "Import statement (CSV / XLSX)",
+                        subtitle = "Auto-deduplicates against existing ledger rows",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, dataCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, dataCount))
+                    .clickable(enabled = !backupBusy) { showExportPassword = true }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.BACKUP,
+                        title = "Export encrypted backup",
+                        subtitle = "Password-protected .tracebackup archive",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(3, dataCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(3, dataCount))
+                    .clickable(enabled = !backupBusy) {
+                        backupRestoreLauncher.launch(arrayOf("*/*"))
+                    }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.RESTORE,
+                        title = "Restore from backup",
+                        subtitle = "Decrypt and replace local SQLCipher database",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            if (backupOverdue) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = segmentedShape(4, dataCount),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(Modifier.padding(14.dp)) {
+                        PixelPrefRow(
+                            icon = TraceIconKind.WARNING,
+                            title = if (lastBackupAt == null) "Backup recommended"
+                            else "Backup overdue",
+                            subtitle = if (lastBackupAt == null) {
+                                "Export an encrypted .tracebackup so a lost phone doesn't mean lost history."
+                            } else {
+                                "Your last encrypted backup is over 30 days old — export a fresh one."
+                            },
+                            danger = true
+                        )
+                    }
+                }
+            }
+
+            val deleteIdx = if (backupOverdue) 5 else 4
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(deleteIdx, dataCount),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(deleteIdx, dataCount))
+                    .clickable { confirmClear = true }
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.DELETE,
+                        title = "Delete all transactions",
+                        subtitle = "Clears encrypted local ledger",
+                        danger = true,
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        if (backupBusy) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                ExpressiveMorphingLoader(size = 34.dp)
+                Text(
+                    "Encrypting / decrypting backup…",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        backupMessage?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+            SectionLabel("Security & alerts")
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(0, 2),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.NOTIFICATIONS,
+                        title = "Budget alerts",
+                        subtitle = "Notify at 80% and 100% of budget (local only)",
+                        trailing = {
+                            PixelSwitch(
+                                checked = alertsOn,
+                                onCheckedChange = { enabled ->
+                                    alertsOn = enabled
+                                    scope.launch { repository.setBudgetAlertsEnabled(enabled) }
+                                    if (enabled && Build.VERSION.SDK_INT >= 33) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(1, 2),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(Modifier.padding(14.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.FINGERPRINT,
+                        title = "App lock",
+                        subtitle = "Fingerprint or screen lock · 30s background grace",
+                        trailing = {
+                            PixelSwitch(
+                                checked = appLockEnabled,
+                                onCheckedChange = onToggleAppLock
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
     }
-    backupMessage?.let {
-        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    if (confirmClear) {
+        PixelBottomSheet(
+            onDismissRequest = { confirmClear = false },
+            title = "Delete all transactions?",
+            subtitle = "This clears your encrypted SQLCipher ledger on this phone. There is no undo."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressiveDangerTonalButton(
+                    onClick = {
+                        confirmClear = false
+                        scope.launch {
+                            repository.clearAllTransactions()
+                            Toast.makeText(context, "All transactions deleted", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Delete all") }
+            }
+        }
     }
 
     if (showExportPassword) {
         PasswordDialog(
-            title = "Set a backup password",
-            body = "This password encrypts the backup file. Anyone with " +
-                "the file still needs the password to read it. If you " +
-                "forget the password, the backup cannot be recovered — " +
-                "there is no reset.",
+            title = "Encrypt backup",
+            body = "Enter a password (min 8 characters) for your .tracebackup file. If forgotten, it cannot be recovered.",
             confirmField = true,
-            confirmLabel = "Choose file",
+            confirmLabel = "Export",
             onDismiss = { showExportPassword = false },
             onConfirm = { password ->
                 showExportPassword = false
                 exportPassword = password
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                exportLauncher.launch("trace-backup-$stamp.tracebackup")
+                backupExportLauncher.launch("trace-backup-$stamp.tracebackup")
             }
         )
     }
 
     if (restoreBytes != null) {
         PasswordDialog(
-            title = "Enter backup password",
+            title = "Decrypt backup",
             body = "The password you set when this backup was exported.",
             confirmField = false,
-            confirmLabel = "Unlock backup",
+            confirmLabel = "Decrypt",
             onDismiss = { restoreBytes = null },
             onConfirm = { password ->
                 val bytes = restoreBytes
                 restoreBytes = null
                 scope.launch {
-                    busy = true
+                    backupBusy = true
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
                             BackupCodec.fromJson(
@@ -668,7 +888,7 @@ private fun BackupButtons(repository: TraceRepository) {
                             )
                         }
                     }
-                    busy = false
+                    backupBusy = false
                     result.fold(
                         onSuccess = { pendingRestore = it },
                         onFailure = {
@@ -683,39 +903,40 @@ private fun BackupButtons(repository: TraceRepository) {
     }
 
     pendingRestore?.let { data ->
-        AlertDialog(
+        PixelBottomSheet(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("Replace everything with this backup?") },
-            text = {
-                Text(
-                    "The backup contains ${data.transactions.size} " +
-                        "transactions, ${data.customCategories.size} custom " +
-                        "categories and ${data.unparsedSms.size} review-queue " +
-                        "messages. Restoring replaces ALL current Trace " +
-                        "data on this phone. This cannot be undone."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRestore = null
-                    scope.launch {
-                        runCatching { repository.restoreBackupData(data) }
-                            .fold(
-                                onSuccess = {
-                                    backupMessage =
-                                        "Restored ${data.transactions.size} transactions from backup."
-                                },
-                                onFailure = {
-                                    backupMessage = "Restore failed — your data was not changed."
-                                }
-                            )
-                    }
-                }) { Text("Replace all data") }
-            },
-            dismissButton = {
+            title = "Replace everything with this backup?",
+            subtitle = "Backup contains ${data.transactions.size} transactions, " +
+                "${data.customCategories.size} custom categories, and " +
+                "${data.unparsedSms.size} review items. This cannot be undone."
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(onClick = { pendingRestore = null }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        pendingRestore = null
+                        scope.launch {
+                            runCatching { repository.restoreBackupData(data) }
+                                .fold(
+                                    onSuccess = {
+                                        backupMessage =
+                                            "Restored ${data.transactions.size} transactions cleanly."
+                                    },
+                                    onFailure = {
+                                        backupMessage = "Restore failed — your data was not changed."
+                                    }
+                                )
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Replace") }
             }
-        )
+        }
     }
 }
 
@@ -732,55 +953,60 @@ private fun PasswordDialog(
     var confirmation by remember { mutableStateOf("") }
     val error = when {
         password.isEmpty() -> null
-        password.length < 8 -> "Use at least 8 characters."
+        password.length < 8 -> "Password must be at least 8 characters."
         confirmField && confirmation.isNotEmpty() && confirmation != password ->
             "Passwords do not match."
         else -> null
     }
     val valid = password.length >= 8 && (!confirmField || confirmation == password)
-    AlertDialog(
+    PixelBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(body)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (confirmField) {
-                    OutlinedTextField(
-                        value = confirmation,
-                        onValueChange = { confirmation = it },
-                        label = { Text("Confirm password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(password) },
-                enabled = valid
-            ) { Text(confirmLabel) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        title = title,
+        subtitle = body
+    ) {
+        PixelTonalTextField(
+            value = password,
+            onValueChange = { password = it },
+            placeholder = "Password (8+ chars)",
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (confirmField) {
+            Spacer(Modifier.height(8.dp))
+            PixelTonalTextField(
+                value = confirmation,
+                onValueChange = { confirmation = it },
+                placeholder = "Confirm password",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
-    )
+        error?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            ExpressivePillButton(
+                onClick = { onConfirm(password) },
+                enabled = valid,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+            ) { Text(confirmLabel) }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Splits
@@ -806,8 +1032,8 @@ internal fun SplitsScreen(repository: TraceRepository) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text("Split a bill", style = MaterialTheme.typography.headlineMedium)
@@ -815,25 +1041,26 @@ internal fun SplitsScreen(repository: TraceRepository) {
             Text(
                 "You paid, friends owe their share. Trace remembers " +
                     "until they settle up.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
             )
         }
         if (balances.isNotEmpty()) {
             item {
                 Card(
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SectionLabel(
                             "Owed to you",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         balances.forEach { (name, amount) ->
                             Row(
@@ -841,16 +1068,17 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(name, fontWeight = FontWeight.SemiBold)
+                                Text(name, fontWeight = FontWeight.Bold)
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         Money.formatPaise(amount),
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                                     )
                                 }
                             }
@@ -861,41 +1089,34 @@ internal fun SplitsScreen(repository: TraceRepository) {
         }
         item {
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
+                    PixelTonalTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("What was it? (e.g. Dinner)") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
+                        placeholder = "What was it? (e.g. Dinner)",
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    PixelTonalTextField(
                         value = totalText,
                         onValueChange = { totalText = it },
-                        label = { Text("Total you paid (₹)") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
+                        placeholder = "Total you paid (₹)",
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    PixelTonalTextField(
                         value = peopleText,
                         onValueChange = { peopleText = it },
-                        label = { Text("People, comma separated") },
-                        placeholder = { Text("Rahul, Priya") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
+                        placeholder = "People, comma separated (Rahul, Priya)",
                         modifier = Modifier.fillMaxWidth()
                     )
                     ExpressiveSegmentedRow(
@@ -905,25 +1126,35 @@ internal fun SplitsScreen(repository: TraceRepository) {
                         onSelect = { customMode = it }
                     )
                     if (customMode) {
-                        OutlinedTextField(
+                        PixelTonalTextField(
                             value = customText,
                             onValueChange = { customText = it },
-                            label = { Text("Their amounts ₹, comma separated") },
-                            placeholder = { Text("400, 250") },
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
+                            placeholder = "Their amounts ₹, comma separated (400, 250)",
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Add my share as an expense",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        PixelSwitch(
                             checked = addAsExpense,
                             onCheckedChange = { addAsExpense = it }
                         )
-                        Text("Add my share as an expense")
                     }
                     error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error)
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     ExpressivePillButton(
                         onClick = {
@@ -988,7 +1219,7 @@ internal fun SplitsScreen(repository: TraceRepository) {
                                 customText = ""
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) { Text("Split it") }
                 }
             }
@@ -997,21 +1228,24 @@ internal fun SplitsScreen(repository: TraceRepository) {
             item {
                 Text(
                     "No splits yet. Your first dinner with friends goes here.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
             }
         }
         items(splits, key = { it.id }) { split ->
             val splitShares = shares.filter { it.splitId == split.id }
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1019,7 +1253,11 @@ internal fun SplitsScreen(repository: TraceRepository) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(split.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                split.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                             Text(
                                 "Total ${Money.formatPaise(split.totalPaise)} · " +
                                     "your share ${Money.formatPaise(split.yourSharePaise)}",
@@ -1029,35 +1267,69 @@ internal fun SplitsScreen(repository: TraceRepository) {
                         }
                         TextButton(onClick = {
                             scope.launch { repository.deleteSplit(split.id) }
-                        }) { Text("Delete") }
-                    }
-                    splitShares.forEach { share ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        }) {
                             Text(
-                                "${share.personName} · " +
-                                    Money.formatPaise(share.amountPaise),
-                                color = if (share.settled) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
+                                "Delete",
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
                             )
-                            FilterChip(
-                                selected = share.settled,
-                                onClick = {
-                                    scope.launch {
-                                        repository.setShareSettled(share.id, !share.settled)
-                                    }
-                                },
-                                shape = RoundedCornerShape(50),
-                                label = {
-                                    Text(if (share.settled) "Settled ✓" else "Settle")
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        splitShares.forEachIndexed { index, share ->
+                            val rowShape = segmentedShape(index, splitShares.size)
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = rowShape,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${share.personName} · " +
+                                            Money.formatPaise(share.amountPaise),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = if (share.settled) TextDecoration.LineThrough else null,
+                                        color = if (share.settled) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    FilterChip(
+                                        selected = share.settled,
+                                        onClick = {
+                                            scope.launch {
+                                                repository.setShareSettled(share.id, !share.settled)
+                                            }
+                                        },
+                                        leadingIcon = if (share.settled) {
+                                            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 14.dp) }
+                                        } else null,
+                                        shape = RoundedCornerShape(50),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        border = null,
+                                        label = {
+                                            Text(
+                                                if (share.settled) "Settled" else "Settle",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -1077,57 +1349,46 @@ internal fun hasScreenLock(context: Context): Boolean {
 @Composable
 internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(28.dp),
-        verticalArrangement = Arrangement.Center
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        ExpressivePolygonBadge(size = 76.dp, vertices = 8) {
+        ExpressivePolygonBadge(size = 80.dp, vertices = 8) {
             TraceVectorIcon(kind = TraceIconKind.LOCK, size = 30.dp)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Trace", style = MaterialTheme.typography.displayMedium)
+            Text("Trace", style = MaterialTheme.typography.displayLarge)
             Text(
                 ".",
-                style = MaterialTheme.typography.displayMedium,
+                style = MaterialTheme.typography.displayLarge,
                 color = TraceLime
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "Locked. Unlock with your fingerprint or screen lock to " +
                 "see your expenses.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 280.dp)
         )
         error?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(it, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
         ExpressivePillButton(
             onClick = onUnlock,
-            modifier = Modifier.height(54.dp)
+            modifier = Modifier.widthIn(max = 250.dp).fillMaxWidth().height(54.dp)
         ) {
             Text("Unlock")
-        }
-    }
-}
-
-@Composable
-private fun AboutCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SectionLabel(title)
-            content()
         }
     }
 }
@@ -1169,13 +1430,13 @@ private fun ProfileCard(repository: TraceRepository) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(22.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1199,7 +1460,7 @@ private fun ProfileCard(repository: TraceRepository) {
                     vertices = 10,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.clickable { photoPicker.launch(arrayOf("image/*")) }
+                    modifier = Modifier.clickable { editing = true }
                 ) {
                     Text(
                         (name?.firstOrNull()?.uppercase() ?: "T"),
@@ -1217,54 +1478,83 @@ private fun ProfileCard(repository: TraceRepository) {
                 style = MaterialTheme.typography.bodyMedium
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExpressiveOutlinedPillButton(
-                    onClick = { photoPicker.launch(arrayOf("image/*")) }
-                ) { Text("Photo") }
+                ExpressiveTonalPillButton(
+                    onClick = { photoPicker.launch(arrayOf("image/*")) },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                ) {
+                    TraceVectorIcon(kind = TraceIconKind.PHOTO_CAMERA, size = 17.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Photo")
+                }
                 ExpressivePillButton(
-                    onClick = { editing = true }
-                ) { Text("Edit profile") }
+                    onClick = { editing = true },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                ) {
+                    TraceVectorIcon(kind = TraceIconKind.EDIT, size = 17.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Edit profile")
+                }
             }
             Text(
                 "Stored only on this phone. Trace has no account and no internet.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
             )
         }
     }
     if (editing) {
-        AlertDialog(
+        PixelBottomSheet(
             onDismissRequest = { editing = false },
-            title = { Text("Edit profile") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = nameText,
-                        onValueChange = { nameText = it },
-                        label = { Text("Name") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = bioText,
-                        onValueChange = { bioText = it },
-                        label = { Text("Bio") },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        repository.setProfile(nameText.trim(), bioText.trim())
-                    }
-                    editing = false
-                }) { Text("Save") }
-            },
-            dismissButton = {
+            title = "Edit profile"
+        ) {
+            Text(
+                "Name",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            PixelTonalTextField(
+                value = nameText,
+                onValueChange = { nameText = it },
+                placeholder = "Your name",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Bio",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            PixelTonalTextField(
+                value = bioText,
+                onValueChange = { bioText = it },
+                placeholder = "Offline-first ₹ tracker",
+                singleLine = false,
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(onClick = { editing = false }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        scope.launch {
+                            repository.setProfile(nameText.trim(), bioText.trim())
+                        }
+                        editing = false
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Save") }
             }
-        )
+        }
     }
 }

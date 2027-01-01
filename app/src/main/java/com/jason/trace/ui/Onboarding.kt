@@ -33,13 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Slice 2 onboarding rebuilt with Material 3 Expressive:
- * polygon hero badges, spring step indicator, AnimatedContent page
- * transitions, and spring-morphing pill buttons.
+ * Slice 2 onboarding matching trace-pixel-preview.html:
+ * smooth Bezier-lobed MaterialShape badges, Title Case pill tag,
+ * spring step indicator, and borderless Pixel pill buttons.
  */
 private data class OnboardingPage(
     val title: String,
@@ -51,33 +52,24 @@ private data class OnboardingPage(
 private val pages = listOf(
     OnboardingPage(
         title = "Trace reads your bank SMS",
-        body = "When your bank or a payment app — GPay, PhonePe, Paytm, " +
-            "your card — texts you about a payment, Trace reads that " +
-            "message and turns it into an expense, automatically.\n\n" +
-            "It reads only those transaction messages. Nothing else.",
-        icon = TraceIconKind.REVIEW,
+        body = "Automatic on-device parsing of bank, GPay, PhonePe, Paytm, " +
+            "and card payment alerts. Nothing personal is read.",
+        icon = TraceIconKind.SMS,
         vertices = 8
     ),
     OnboardingPage(
         title = "What Trace ignores",
-        body = "One-time passwords (OTPs), offers, balance alerts and " +
-            "messages from anyone else are ignored — OTPs are never " +
-            "stored, and non-payment messages are thrown away " +
-            "immediately.\n\n" +
-            "And nothing leaves your phone: no account, no cloud, " +
-            "no internet. Trace doesn't even have the internet " +
-            "permission.",
+        body = "OTPs, offers, balance alerts, and personal texts are " +
+            "discarded immediately. Zero account, zero cloud, zero " +
+            "internet permission.",
         icon = TraceIconKind.SHIELD,
         vertices = 6
     ),
     OnboardingPage(
         title = "Your choice",
-        body = "Turn on auto-tracking and Trace will ask for SMS " +
-            "permission next. It will also look back at the last 90 " +
-            "days of bank SMS, once, to fill in your recent spending.\n\n" +
-            "Or skip it and add expenses by hand — the app works fully " +
-            "without SMS. You can turn auto-tracking on later in " +
-            "Profile → Auto-tracking.",
+        body = "Enabling auto-tracking asks for SMS permission next and " +
+            "scans the last 90 days once. Or skip for 100% manual mode " +
+            "— you can enable it anytime in Profile.",
         icon = TraceIconKind.CHECK,
         vertices = 10
     )
@@ -96,15 +88,15 @@ fun OnboardingScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Trace", style = MaterialTheme.typography.headlineMedium)
+                Text("Trace", style = MaterialTheme.typography.headlineLarge)
                 Text(
                     ".",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineLarge,
                     color = TraceLime
                 )
             }
@@ -123,33 +115,33 @@ fun OnboardingScreen(
                 val current = pages[currentPage]
                 Column {
                     ExpressivePolygonBadge(
-                        size = 76.dp,
+                        size = 78.dp,
                         vertices = current.vertices,
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ) {
                         TraceVectorIcon(kind = current.icon, size = 30.dp)
                     }
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(20.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            "STEP ${currentPage + 1} OF ${pages.size}",
+                            "Step ${currentPage + 1} of ${pages.size}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                     Spacer(Modifier.height(14.dp))
-                    Text(current.title, style = MaterialTheme.typography.displayMedium)
-                    Spacer(Modifier.height(16.dp))
+                    Text(current.title, style = MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         current.body,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 24.sp
+                        lineHeight = 23.sp
                     )
                 }
             }
@@ -157,7 +149,7 @@ fun OnboardingScreen(
 
         Column {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 pages.forEachIndexed { index, _ ->
@@ -178,29 +170,41 @@ fun OnboardingScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             if (page < pages.size - 1) {
                 ExpressivePillButton(
                     onClick = { page++ },
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
-                ) { Text("Next", style = MaterialTheme.typography.titleMedium) }
+                    modifier = Modifier.fillMaxWidth().height(54.dp)
+                ) {
+                    Text(
+                        "Next",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 ExpressiveOutlinedPillButton(
                     onClick = onSkip,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) { Text("Skip — I'll add expenses by hand") }
             } else {
                 ExpressivePillButton(
                     onClick = onEnableAutoTracking,
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
-                ) { Text("Enable auto-tracking", style = MaterialTheme.typography.titleMedium) }
+                    modifier = Modifier.fillMaxWidth().height(54.dp)
+                ) {
+                    Text(
+                        "Enable auto-tracking",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 ExpressiveOutlinedPillButton(
                     onClick = onSkip,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) { Text("Skip — I'll add expenses by hand") }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 "Trace collects nothing and shares nothing. Everything " +
                     "stays on this phone.",
