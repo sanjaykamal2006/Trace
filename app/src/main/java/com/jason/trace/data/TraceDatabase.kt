@@ -412,6 +412,7 @@ class TraceRepository(
     suspend fun addTransaction(transaction: TransactionEntity): Long {
         val id = dao.insertTransaction(transaction)
         checkBudgetAlert()
+        notifyWidget()
         return id
     }
 
@@ -436,13 +437,20 @@ class TraceRepository(
         return Categories.categorise(merchant)
     }
 
-    suspend fun updateTransaction(transaction: TransactionEntity) =
+    suspend fun updateTransaction(transaction: TransactionEntity) {
         dao.updateTransaction(transaction)
+        notifyWidget()
+    }
 
-    suspend fun deleteTransaction(transaction: TransactionEntity) =
+    suspend fun deleteTransaction(transaction: TransactionEntity) {
         dao.deleteTransaction(transaction)
+        notifyWidget()
+    }
 
-    suspend fun clearAllTransactions() = dao.deleteAllTransactions()
+    suspend fun clearAllTransactions() {
+        dao.deleteAllTransactions()
+        notifyWidget()
+    }
 
     suspend fun addCustomCategory(name: String) =
         dao.insertCustomCategory(CustomCategoryEntity(name.trim()))
@@ -451,6 +459,11 @@ class TraceRepository(
         val setting = SettingEntity(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE, paise.toString())
         if (dao.getSetting(setting.key) == null) dao.insertSetting(setting)
         else dao.updateSetting(setting)
+        notifyWidget()
+    }
+
+    private fun notifyWidget() {
+        appContext?.let { com.jason.trace.widget.TraceWidgetProvider.refreshAll(it) }
     }
 
     // --- Slice 2: settings (onboarding / auto-tracking) ---
@@ -897,6 +910,7 @@ class TraceRepository(
             )
         )
         checkBudgetAlert()
+        notifyWidget()
         return IngestResult.Imported(id)
     }
 
@@ -1049,6 +1063,7 @@ class TraceRepository(
                 }
             }
         )
+        notifyWidget()
     }
 }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Warm charcoal, matching Theme.kt dark background. -->
-    <color name="trace_window_background">#161310</color>
+    <!-- Dark botanical surface background, matching Theme.kt DarkColors. -->
+    <color name="trace_window_background">#11140F</color>
 </resources>

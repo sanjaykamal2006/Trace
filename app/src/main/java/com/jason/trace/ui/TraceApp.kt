@@ -687,13 +687,14 @@ internal fun ExportCsvButton(
 }
 
 private fun dayLabel(millis: Long): String {
-    val cal = Calendar.getInstance()
-    val today = cal.get(Calendar.DAY_OF_YEAR)
-    val year = cal.get(Calendar.YEAR)
+    val today = Calendar.getInstance()
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
     val txCal = Calendar.getInstance().apply { timeInMillis = millis }
     return when {
-        txCal.get(Calendar.YEAR) == year && txCal.get(Calendar.DAY_OF_YEAR) == today -> "Today"
-        txCal.get(Calendar.YEAR) == year && txCal.get(Calendar.DAY_OF_YEAR) == today - 1 -> "Yesterday"
+        txCal.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+            txCal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> "Today"
+        txCal.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) &&
+            txCal.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) -> "Yesterday"
         else -> SimpleDateFormat("d MMMM", Locale.ENGLISH).format(Date(millis))
     }
 }
@@ -786,13 +787,8 @@ private fun HomeScreen(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            val animatedTotal by animateFloatAsState(
-                targetValue = summary.totalSpentPaise.toFloat(),
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                label = "monthTotal"
-            )
             Text(
-                Money.formatPaise(animatedTotal.toLong()),
+                Money.formatPaise(summary.totalSpentPaise),
                 style = MaterialTheme.typography.displayLarge
             )
             Spacer(Modifier.height(6.dp))
@@ -823,6 +819,31 @@ private fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
+                }
+                val receivedPaise = remember(snapshots) {
+                    val y = now.get(Calendar.YEAR)
+                    val m = now.get(Calendar.MONTH)
+                    snapshots.filter { tx ->
+                        tx.direction == Direction.CREDIT && Calendar.getInstance().run {
+                            timeInMillis = tx.timestampMillis
+                            get(Calendar.YEAR) == y && get(Calendar.MONTH) == m
+                        }
+                    }.sumOf { it.amountPaise }
+                }
+                if (receivedPaise > 0L) {
+                    val dark = LocalTraceDarkTheme.current
+                    Surface(
+                        color = if (dark) TracePositiveBgDark else TracePositiveBg,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "+${Money.formatPaise(receivedPaise)} in",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (dark) TracePositiveDark else TracePositive,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -936,17 +957,29 @@ private fun HomeScreen(
                     } else null,
                     modifier = Modifier.weight(1f)
                 )
+                val advancedActive = datePreset != TransactionFilter.DatePreset.ALL ||
+                    effectiveMode != null || minText.isNotBlank() || maxText.isNotBlank()
                 Surface(
                     onClick = { showFilters = !showFilters },
                     shape = CircleShape,
-                    color = if (showFilters) MaterialTheme.colorScheme.secondaryContainer
+                    color = if (showFilters || advancedActive) MaterialTheme.colorScheme.secondaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (showFilters) MaterialTheme.colorScheme.onSecondaryContainer
+                    contentColor = if (showFilters || advancedActive) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         TraceVectorIcon(kind = TraceIconKind.FILTER, size = 20.dp)
+                        if (advancedActive) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(9.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
                     }
                 }
             }
@@ -1378,22 +1411,35 @@ internal fun BudgetDialog(
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-            Spacer(Modifier.width(8.dp))
-            ExpressivePillButton(
-                onClick = {
-                    val trimmed = text.trim()
-                    if (trimmed == "0") {
-                        onSave(0L)
-                    } else {
-                        Money.parseRupeesToPaise(trimmed)?.let(onSave)
-                    }
-                },
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-            ) { Text("Save") }
+            if (currentPaise != null && currentPaise > 0L) {
+                TextButton(onClick = { onSave(0L) }) {
+                    Text(
+                        "Clear",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                ExpressivePillButton(
+                    onClick = {
+                        val trimmed = text.trim()
+                        if (trimmed == "0") {
+                            onSave(0L)
+                        } else {
+                            Money.parseRupeesToPaise(trimmed)?.let(onSave)
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text("Save") }
+            }
         }
     }
 }
@@ -1493,18 +1539,34 @@ private fun TransactionRow(
 @Composable
 private fun SummaryScreen(repository: TraceRepository) {
     val transactions by repository.transactions.collectAsState(initial = emptyList())
-    val now = Calendar.getInstance()
+    var monthOffset by remember { mutableStateOf(0) }
+    val cal = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val targetYear = cal.get(Calendar.YEAR)
+    val targetMonth = cal.get(Calendar.MONTH) + 1
+    val daysElapsed = if (monthOffset == 0) {
+        Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
+    } else {
+        cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
     val snapshots = remember(transactions) { transactions.map { it.toSnapshot() } }
-    val summary: MonthSummary = remember(snapshots) {
+    val summary: MonthSummary = remember(snapshots, targetYear, targetMonth, daysElapsed) {
         MonthlySummary.summarise(
             snapshots,
-            year = now.get(Calendar.YEAR),
-            month = now.get(Calendar.MONTH) + 1,
-            daysElapsed = now.get(Calendar.DAY_OF_MONTH)
+            year = targetYear,
+            month = targetMonth,
+            daysElapsed = daysElapsed
         )
     }
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(Date())
+    val monthName = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(cal.time)
     val maxNet = summary.byCategory.maxOfOrNull { it.netPaise } ?: 0L
+    val daily = remember(transactions, targetYear, targetMonth) {
+        dailySpendForMonth(transactions, targetYear, targetMonth)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -1512,23 +1574,57 @@ private fun SummaryScreen(repository: TraceRepository) {
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(50)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                monthName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    monthName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = { monthOffset -= 1 },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        TraceVectorIcon(kind = TraceIconKind.BACK, size = 16.dp)
+                    }
+                }
+                Surface(
+                    onClick = { if (monthOffset < 0) monthOffset += 1 },
+                    enabled = monthOffset < 0,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                        alpha = if (monthOffset < 0) 1f else 0.45f
+                    ),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 18.dp)
+                    }
+                }
+            }
         }
         Text(
             Money.formatPaise(summary.totalSpentPaise),
             style = MaterialTheme.typography.displayLarge
         )
         Text(
-            "net spent so far this month",
+            if (monthOffset == 0) "net spent so far this month" else "net spent in $monthName",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -1554,7 +1650,11 @@ private fun SummaryScreen(repository: TraceRepository) {
         )
 
         CategoryDonutCard(summary.byCategory, summary.totalSpentPaise)
-        DailySpendBarsCard(dailySpendThisMonth(transactions))
+        DailySpendBarsCard(
+            dailyPaise = daily,
+            highlightIndex = if (monthOffset == 0) daily.lastIndex else -1,
+            endLabel = if (monthOffset == 0) "Today" else "Day ${daily.size}"
+        )
 
         if (summary.byCategory.isEmpty()) {
             Card(
@@ -1637,18 +1737,18 @@ private fun SummaryScreen(repository: TraceRepository) {
             }
         }
 
-        val topMerchants = remember(snapshots) {
+        val topMerchants = remember(snapshots, targetYear, targetMonth) {
             Insights.topMerchants(
                 snapshots,
-                now.get(Calendar.YEAR),
-                now.get(Calendar.MONTH) + 1
+                targetYear,
+                targetMonth
             )
         }
-        val momPercent = remember(snapshots) {
+        val momPercent = remember(snapshots, targetYear, targetMonth) {
             Insights.monthOverMonthPercent(
                 snapshots,
-                now.get(Calendar.YEAR),
-                now.get(Calendar.MONTH) + 1
+                targetYear,
+                targetMonth
             )
         }
         val recurring = remember(snapshots) { Insights.recurring(snapshots) }
@@ -1863,6 +1963,10 @@ private fun AddEditScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var newCustomCategory by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var timestampMillis by remember(existing?.id) {
+        mutableStateOf(existing?.timestampMillis ?: System.currentTimeMillis())
+    }
+    val context = LocalContext.current
 
     val allCategories = Categories.builtIn + customCategories.map { it.name }
 
@@ -1972,6 +2076,85 @@ private fun AddEditScreen(
                     placeholder = "Swiggy, Uber, Rahul…",
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (existing == null) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(listOf(100L, 250L, 500L, 1000L)) { quickRupees ->
+                            CategoryChip(
+                                label = "+₹$quickRupees",
+                                color = null,
+                                selected = false
+                            ) {
+                                val base = Money.parseRupeesToPaise(amountText) ?: 0L
+                                amountText = Money.paiseToEditableText(base + quickRupees * 100)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Date",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        SimpleDateFormat("EEE, d MMM yyyy", Locale.ENGLISH).format(Date(timestampMillis)),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                val dateStr = dayLabel(timestampMillis)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    CategoryChip(
+                        label = "Today",
+                        color = null,
+                        selected = dateStr == "Today"
+                    ) {
+                        val nowCal = Calendar.getInstance()
+                        val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        nowCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                        nowCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                        timestampMillis = nowCal.timeInMillis
+                    }
+                    CategoryChip(
+                        label = "Yesterday",
+                        color = null,
+                        selected = dateStr == "Yesterday"
+                    ) {
+                        val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+                        val old = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        yCal.set(Calendar.HOUR_OF_DAY, old.get(Calendar.HOUR_OF_DAY))
+                        yCal.set(Calendar.MINUTE, old.get(Calendar.MINUTE))
+                        timestampMillis = yCal.timeInMillis
+                    }
+                    CategoryChip(
+                        label = "Pick date",
+                        color = null,
+                        selected = dateStr != "Today" && dateStr != "Yesterday"
+                    ) {
+                        val c = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, y, m, d ->
+                                val picked = Calendar.getInstance().apply {
+                                    timeInMillis = timestampMillis
+                                    set(Calendar.YEAR, y)
+                                    set(Calendar.MONTH, m)
+                                    set(Calendar.DAY_OF_MONTH, d)
+                                }
+                                timestampMillis = picked.timeInMillis
+                            },
+                            c.get(Calendar.YEAR),
+                            c.get(Calendar.MONTH),
+                            c.get(Calendar.DAY_OF_MONTH)
+                        ).show()
+                    }
+                }
             }
         }
 
@@ -2110,7 +2293,7 @@ private fun AddEditScreen(
                                 merchant = normalisedMerchant,
                                 category = category,
                                 direction = direction.name,
-                                timestampMillis = System.currentTimeMillis(),
+                                timestampMillis = timestampMillis,
                                 note = note.trim(),
                                 source = "MANUAL"
                             )
@@ -2122,6 +2305,7 @@ private fun AddEditScreen(
                                 merchant = normalisedMerchant,
                                 category = category,
                                 direction = direction.name,
+                                timestampMillis = timestampMillis,
                                 note = note.trim(),
                                 manuallyEdited = existing.manuallyEdited ||
                                     paise != existing.amountPaise

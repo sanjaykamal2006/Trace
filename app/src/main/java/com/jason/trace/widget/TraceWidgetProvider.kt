@@ -3,8 +3,13 @@ package com.jason.trace.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.widget.RemoteViews
 import com.jason.trace.MainActivity
 import com.jason.trace.R
@@ -14,9 +19,12 @@ import com.jason.trace.data.TraceDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-/** Slice 10 extra: home-screen widget — month spent + budget left. */
+/** Home-screen widget: month spent, month badge, and budget left, refreshed live on data changes. */
 class TraceWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -44,8 +52,8 @@ class TraceWidgetProvider : AppWidgetProvider() {
                     }
                 val budget = dao.getSetting(
                     TraceDatabase.KEY_MONTHLY_BUDGET_PAISE
-                )?.toLongOrNull()
-                val detail = if (budget != null && budget > 0) {
+                )?.toLongOrNull()?.takeIf { it > 0 }
+                val detail = if (budget != null) {
                     val left = budget - spent
                     if (left >= 0) {
                         "${Money.formatPaise(left)} of budget left"
@@ -55,6 +63,14 @@ class TraceWidgetProvider : AppWidgetProvider() {
                 } else {
                     "spent this month"
                 }
+                val titleSpannable = SpannableString("Trace.").apply {
+                    setSpan(
+                        ForegroundColorSpan(Color.parseColor("#9FE870")),
+                        5, 6,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+                val monthLabel = SimpleDateFormat("MMM yyyy", Locale.ENGLISH).format(Date())
                 val openApp = PendingIntent.getActivity(
                     context, 0,
                     Intent(context, MainActivity::class.java),
@@ -65,18 +81,36 @@ class TraceWidgetProvider : AppWidgetProvider() {
                     val views = RemoteViews(
                         context.packageName, R.layout.widget_trace
                     )
-                    views.setTextViewText(
-                        R.id.widget_spent, Money.formatPaise(spent)
-                    )
+                    views.setTextViewText(R.id.widget_title, titleSpannable)
+                    views.setTextViewText(R.id.widget_month, monthLabel)
+                    views.setTextViewText(R.id.widget_spent, Money.formatPaise(spent))
                     views.setTextViewText(R.id.widget_detail, detail)
-                    views.setOnClickPendingIntent(R.id.widget_title, openApp)
-                    views.setOnClickPendingIntent(R.id.widget_spent, openApp)
+                    views.setOnClickPendingIntent(R.id.widget_root, openApp)
                     appWidgetManager.updateAppWidget(id, views)
                 }
             } catch (_: Exception) {
                 // Widget must never crash the launcher.
             } finally {
                 pendingResult.finish()
+            }
+        }
+    }
+
+    companion object {
+        fun refreshAll(context: Context) {
+            runCatching {
+                val appContext = context.applicationContext
+                val manager = AppWidgetManager.getInstance(appContext)
+                val component = ComponentName(appContext, TraceWidgetProvider::class.java)
+                val ids = manager.getAppWidgetIds(component)
+                if (ids.isNotEmpty()) {
+                    appContext.sendBroadcast(
+                        Intent(appContext, TraceWidgetProvider::class.java).apply {
+                            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                        }
+                    )
+                }
             }
         }
     }

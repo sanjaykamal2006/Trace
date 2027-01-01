@@ -148,10 +148,19 @@ fun CategoryDonutCard(byCategory: List<CategorySpend>, totalPaise: Long) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DailySpendBarsCard(dailyPaise: List<Long>) {
+fun DailySpendBarsCard(
+    dailyPaise: List<Long>,
+    highlightIndex: Int = dailyPaise.lastIndex,
+    endLabel: String = "Today"
+) {
     if (dailyPaise.isEmpty() || dailyPaise.all { it <= 0 }) return
     val max = dailyPaise.max().coerceAtLeast(1)
-    val todayIndex = dailyPaise.lastIndex
+    // Ensure at least 7 bar slots so Day 1 does not stretch into a single full-width slab.
+    val displaySlots = if (dailyPaise.size < 7) {
+        dailyPaise + List(7 - dailyPaise.size) { 0L }
+    } else {
+        dailyPaise
+    }
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -184,7 +193,7 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                dailyPaise.forEachIndexed { index, amount ->
+                displaySlots.forEachIndexed { index, amount ->
                     val targetFraction = (amount.toFloat() / max).coerceIn(0f, 1f)
                     val animatedFraction by animateFloatAsState(
                         targetValue = targetFraction,
@@ -203,7 +212,7 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
                             .background(
                                 when {
                                     amount <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
-                                    index == todayIndex -> TraceLime
+                                    index == highlightIndex -> TraceLime
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
                                 }
                             )
@@ -221,7 +230,7 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "Today",
+                    endLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodySmall
@@ -231,19 +240,28 @@ fun DailySpendBarsCard(dailyPaise: List<Long>) {
     }
 }
 
-fun dailySpendThisMonth(
-    transactions: List<com.jason.trace.data.TransactionEntity>
+/** Net spend per day for [year] / [month] (1-12). */
+fun dailySpendForMonth(
+    transactions: List<com.jason.trace.data.TransactionEntity>,
+    year: Int,
+    month: Int
 ): List<Long> {
     val now = Calendar.getInstance()
-    val year = now.get(Calendar.YEAR)
-    val month = now.get(Calendar.MONTH)
-    val today = now.get(Calendar.DAY_OF_MONTH)
-    val days = LongArray(today)
+    val isCurrentMonth = now.get(Calendar.YEAR) == year && now.get(Calendar.MONTH) + 1 == month
+    val calMonth = Calendar.getInstance().apply {
+        set(year, month - 1, 1)
+    }
+    val dayCount = if (isCurrentMonth) {
+        now.get(Calendar.DAY_OF_MONTH)
+    } else {
+        calMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+    val days = LongArray(dayCount.coerceAtLeast(1))
     transactions.forEach { tx ->
         val cal = Calendar.getInstance().apply { timeInMillis = tx.timestampMillis }
-        if (cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) == month) {
+        if (cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) + 1 == month) {
             val day = cal.get(Calendar.DAY_OF_MONTH)
-            if (day in 1..today) {
+            if (day in 1..days.size) {
                 days[day - 1] += when (tx.direction) {
                     "DEBIT" -> tx.amountPaise
                     "REFUND" -> -tx.amountPaise
@@ -253,6 +271,13 @@ fun dailySpendThisMonth(
         }
     }
     return days.map { it.coerceAtLeast(0) }
+}
+
+fun dailySpendThisMonth(
+    transactions: List<com.jason.trace.data.TransactionEntity>
+): List<Long> {
+    val now = Calendar.getInstance()
+    return dailySpendForMonth(transactions, now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

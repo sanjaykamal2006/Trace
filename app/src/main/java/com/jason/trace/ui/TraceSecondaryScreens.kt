@@ -820,6 +820,21 @@ internal fun AboutScreen(
             }
         }
 
+        Spacer(Modifier.height(14.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = segmentedShape(0, 1),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(Modifier.padding(14.dp)) {
+                PixelPrefRow(
+                    icon = TraceIconKind.SHIELD,
+                    title = "Trace · 100% Offline APK",
+                    subtitle = "SQLCipher encrypted DB · 0 analytics · No internet permission"
+                )
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
     }
 
