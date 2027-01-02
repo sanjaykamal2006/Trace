@@ -389,6 +389,7 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_LAST_FOLDER_BACKUP_AT = "last_folder_backup_at"
         const val KEY_IGNORED_UNNAMED_BEFORE_MS = "ignored_unnamed_before_ms"
         const val KEY_IGNORED_UNNAMED_IDS = "ignored_unnamed_ids"
+        const val KEY_HOME_HERO_SHOW_SPENT = "home_hero_show_spent"
 
         /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -623,6 +624,9 @@ class TraceRepository(
 
     suspend fun setHomeHeaderStyle(styleId: String) =
         putSetting(TraceDatabase.KEY_HOME_HEADER_STYLE, styleId)
+
+    suspend fun setHomeHeroShowSpent(showSpent: Boolean) =
+        putSetting(TraceDatabase.KEY_HOME_HERO_SHOW_SPENT, showSpent.toString())
 
     suspend fun setListDensity(densityId: String) =
         putSetting(TraceDatabase.KEY_LIST_DENSITY, densityId)

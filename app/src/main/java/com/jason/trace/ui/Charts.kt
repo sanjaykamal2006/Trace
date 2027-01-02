@@ -400,7 +400,8 @@ fun BudgetGauge(
     subText: String,
     arcColor: Color,
     gaugeWidth: Dp = 208.dp,
-    gaugeHeight: Dp = 112.dp
+    gaugeHeight: Dp = 112.dp,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val animated by animateFloatAsState(
         targetValue = (percentUsed.coerceIn(0.0, 100.0) / 100.0).toFloat(),
@@ -409,7 +410,7 @@ fun BudgetGauge(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
-        modifier = Modifier.fillMaxWidth().height(gaugeHeight + 16.dp).padding(top = 8.dp),
+        modifier = modifier.height(gaugeHeight + 16.dp).padding(top = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         Canvas(Modifier.size(width = gaugeWidth, height = gaugeHeight)) {
@@ -439,18 +440,22 @@ fun BudgetGauge(
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
                 centreText,
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 subText,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

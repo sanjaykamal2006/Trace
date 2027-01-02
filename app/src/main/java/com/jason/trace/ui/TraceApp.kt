@@ -16,8 +16,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,6 +51,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1154,6 +1157,9 @@ private fun HomeScreen(
         .collectAsState(initial = null)
     val ignoredUnnamedIdsRaw by repository.observeSetting(TraceDatabase.KEY_IGNORED_UNNAMED_IDS)
         .collectAsState(initial = null)
+    val heroShowSpentRaw by repository.observeSetting(TraceDatabase.KEY_HOME_HERO_SHOW_SPENT)
+        .collectAsState(initial = null)
+    val showSpentMetric = heroShowSpentRaw == "true"
     val ignoredBeforeMs = ignoredUnnamedBeforeRaw?.toLongOrNull() ?: 0L
     val ignoredIds = remember(ignoredUnnamedIdsRaw) {
         ignoredUnnamedIdsRaw?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet().orEmpty()
@@ -1350,6 +1356,10 @@ private fun HomeScreen(
                 trueSafe = trueSafeSummary,
                 upcomingHike = subscriptionRadar.firstOrNull { it.priceHikePercent != null },
                 showDailySafe = isCurrentSelectedMonth,
+                showSpentMetric = showSpentMetric,
+                onToggleHeroMetric = { next ->
+                    homeScope.launch { repository.setHomeHeroShowSpent(next) }
+                },
                 onOpenSubscriptions = { showSubscriptionsSheet = true },
                 onChangeBudget = { showBudgetDialog = true }
             )
@@ -1964,6 +1974,86 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun BudgetMetricPillToggle(
+    showSpent: Boolean,
+    activeColor: Color,
+    activeContentColor: Color,
+    onSelectSpent: (Boolean) -> Unit
+) {
+    val haptics = LocalTraceHaptics.current
+    val thumbOffset by animateDpAsState(
+        targetValue = if (showSpent) 24.dp else 0.dp,
+        animationSpec = spring(
+            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = Spring.DampingRatioNoBouncy
+        ),
+        label = "budgetMetricPillOffset"
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(999.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(y = thumbOffset)
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(activeColor)
+            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            haptics.perform(TraceHapticKind.TICK)
+                            onSelectSpent(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Left",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (!showSpent) activeContentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            haptics.perform(TraceHapticKind.TICK)
+                            onSelectSpent(true)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Spent",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (showSpent) activeContentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeOverviewCard(
     periodLabel: String,
     spentPaise: Long,
@@ -1975,6 +2065,8 @@ private fun HomeOverviewCard(
     trueSafe: Insights.TrueSafeSummary?,
     upcomingHike: Insights.SubscriptionRadarItem?,
     showDailySafe: Boolean,
+    showSpentMetric: Boolean,
+    onToggleHeroMetric: (Boolean) -> Unit,
     onOpenSubscriptions: () -> Unit,
     onChangeBudget: () -> Unit
 ) {
@@ -2087,16 +2179,19 @@ private fun HomeOverviewCard(
                 }
             }
 
+            val pillActiveColor = if (budgetStatus.alert == BudgetAlert.OVER) overBg else MaterialTheme.colorScheme.primary
+            val pillActiveContent = if (budgetStatus.alert == BudgetAlert.OVER) overContent else MaterialTheme.colorScheme.onPrimary
+
             when (layout.headerStyle) {
                 HomeHeaderStyle.RING -> {
                     val ringTrack = MaterialTheme.colorScheme.surfaceContainerHighest
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(112.dp),
+                            modifier = Modifier.size(96.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             val sweepFrac = if (hasBudget) (percent.coerceIn(0.0, 100.0) / 100.0).toFloat() else 0.30f
@@ -2120,7 +2215,7 @@ private fun HomeOverviewCard(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = if (hasBudget) "$percentText%" else "$transactionCount",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overColor
                                     else MaterialTheme.colorScheme.onSurface
@@ -2138,6 +2233,7 @@ private fun HomeOverviewCard(
                         ) {
                             Text(
                                 text = when {
+                                    hasBudget && showSpentMetric -> "Spent this month"
                                     hasBudget && left >= 0L -> "Left this month"
                                     hasBudget -> "Over budget by"
                                     else -> "Spent this month"
@@ -2147,21 +2243,27 @@ private fun HomeOverviewCard(
                                 color = activeAccent
                             )
                             Text(
-                                text = if (hasBudget) {
-                                    Money.formatPaise(if (left >= 0L) left else -left)
-                                } else {
-                                    Money.formatPaise(spentPaise)
+                                text = when {
+                                    hasBudget && showSpentMetric -> Money.formatPaise(spentPaise)
+                                    hasBudget -> Money.formatPaise(if (left >= 0L) left else -left)
+                                    else -> Money.formatPaise(spentPaise)
                                 },
-                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                color = if (hasBudget && !showSpentMetric && left < 0L) overColor
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (hasBudget) {
-                                    "${Money.formatPaise(spentPaise)} spent of ${Money.formatPaise(budgetPaise!!)}"
-                                } else {
-                                    "${Money.formatPaise(averagePerDayPaise)}/day avg"
+                                text = when {
+                                    hasBudget && showSpentMetric -> if (left >= 0L) {
+                                        "of ${Money.formatPaise(budgetPaise!!)} · ${Money.formatPaise(left)} left"
+                                    } else {
+                                        "of ${Money.formatPaise(budgetPaise!!)} · ${Money.formatPaise(-left)} over"
+                                    }
+                                    hasBudget -> "${Money.formatPaise(spentPaise)} spent of ${Money.formatPaise(budgetPaise!!)}"
+                                    else -> "${Money.formatPaise(averagePerDayPaise)}/day avg"
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
@@ -2178,6 +2280,14 @@ private fun HomeOverviewCard(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                        }
+                        if (hasBudget) {
+                            BudgetMetricPillToggle(
+                                showSpent = showSpentMetric,
+                                activeColor = pillActiveColor,
+                                activeContentColor = pillActiveContent,
+                                onSelectSpent = onToggleHeroMetric
+                            )
                         }
                     }
                     if (safeFooterCopy != null) {
@@ -2222,14 +2332,39 @@ private fun HomeOverviewCard(
                 }
                 HomeHeaderStyle.SPEEDOMETER -> {
                     if (hasBudget) {
-                        BudgetGauge(
-                            percentUsed = percent,
-                            centreText = if (left >= 0L) Money.formatPaise(left) else "-${Money.formatPaise(-left)}",
-                            subText = if (left >= 0L) "left of ${Money.formatPaise(budgetPaise!!)}" else "over budget",
-                            arcColor = activeAccent,
-                            gaugeWidth = 240.dp,
-                            gaugeHeight = 128.dp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BudgetGauge(
+                                percentUsed = percent,
+                                centreText = if (showSpentMetric) {
+                                    Money.formatPaise(spentPaise)
+                                } else if (left >= 0L) {
+                                    Money.formatPaise(left)
+                                } else {
+                                    "-${Money.formatPaise(-left)}"
+                                },
+                                subText = if (showSpentMetric) {
+                                    "spent of ${Money.formatPaise(budgetPaise!!)}"
+                                } else if (left >= 0L) {
+                                    "left of ${Money.formatPaise(budgetPaise!!)}"
+                                } else {
+                                    "over budget"
+                                },
+                                arcColor = activeAccent,
+                                gaugeWidth = 224.dp,
+                                gaugeHeight = 120.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BudgetMetricPillToggle(
+                                showSpent = showSpentMetric,
+                                activeColor = pillActiveColor,
+                                activeContentColor = pillActiveContent,
+                                onSelectSpent = onToggleHeroMetric
+                            )
+                        }
                     } else {
                         Text(
                             Money.formatPaise(spentPaise),
@@ -2250,7 +2385,14 @@ private fun HomeOverviewCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Spent ${Money.formatPaise(spentPaise)} · $transactionCount txns",
+                                text = when {
+                                    hasBudget && showSpentMetric -> if (left >= 0L) {
+                                        "${Money.formatPaise(left)} left · $transactionCount txns"
+                                    } else {
+                                        "${Money.formatPaise(-left)} over · $transactionCount txns"
+                                    }
+                                    else -> "Spent ${Money.formatPaise(spentPaise)} · $transactionCount txns"
+                                },
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold
                             )
@@ -2266,26 +2408,48 @@ private fun HomeOverviewCard(
                 HomeHeaderStyle.BENTO -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (hasBudget) {
-                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
-                            } else {
-                                Money.formatPaise(spentPaise)
-                            },
-                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (hasBudget) "of ${Money.formatPaise(budgetPaise!!)}" else "total spent",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    hasBudget && showSpentMetric -> "${Money.formatPaise(spentPaise)} spent"
+                                    hasBudget && left >= 0L -> "${Money.formatPaise(left)} left"
+                                    hasBudget -> "${Money.formatPaise(-left)} over"
+                                    else -> Money.formatPaise(spentPaise)
+                                },
+                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (hasBudget && !showSpentMetric && left < 0L) overColor
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    hasBudget && showSpentMetric -> "out of ${Money.formatPaise(budgetPaise!!)}"
+                                    hasBudget -> "${Money.formatPaise(spentPaise)} spent of ${Money.formatPaise(budgetPaise!!)}"
+                                    else -> "total spent"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (hasBudget) {
+                            BudgetMetricPillToggle(
+                                showSpent = showSpentMetric,
+                                activeColor = pillActiveColor,
+                                activeContentColor = pillActiveContent,
+                                onSelectSpent = onToggleHeroMetric
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2301,14 +2465,20 @@ private fun HomeOverviewCard(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    "Spent",
+                                    if (hasBudget && showSpentMetric) (if (left >= 0L) "Left" else "Over") else "Spent",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    Money.formatPaise(spentPaise),
+                                    if (hasBudget && showSpentMetric) {
+                                        Money.formatPaise(if (left >= 0L) left else -left)
+                                    } else {
+                                        Money.formatPaise(spentPaise)
+                                    },
                                     style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
+                                    color = if (hasBudget && showSpentMetric && left < 0L) overColor
+                                    else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                                 Text(
@@ -2375,26 +2545,44 @@ private fun HomeOverviewCard(
                 HomeHeaderStyle.METER -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (hasBudget) {
-                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
-                            } else {
-                                Money.formatPaise(spentPaise)
-                            },
-                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        if (hasBudget) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = "$percentText%",
-                                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.ExtraBold,
+                                text = when {
+                                    hasBudget && showSpentMetric -> "Spent this month · $percentText%"
+                                    hasBudget && left >= 0L -> "Left this month · $percentText%"
+                                    hasBudget -> "Over budget · $percentText%"
+                                    else -> "Spent this month"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = activeAccent
+                            )
+                            Text(
+                                text = when {
+                                    hasBudget && showSpentMetric -> Money.formatPaise(spentPaise)
+                                    hasBudget -> Money.formatPaise(if (left >= 0L) left else -left)
+                                    else -> Money.formatPaise(spentPaise)
+                                },
+                                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (hasBudget && !showSpentMetric && left < 0L) overColor
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (hasBudget) {
+                            BudgetMetricPillToggle(
+                                showSpent = showSpentMetric,
+                                activeColor = pillActiveColor,
+                                activeContentColor = pillActiveContent,
+                                onSelectSpent = onToggleHeroMetric
                             )
                         }
                     }
@@ -2419,11 +2607,17 @@ private fun HomeOverviewCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (hasBudget) "${Money.formatPaise(spentPaise)} of ${Money.formatPaise(budgetPaise!!)}"
-                                else "$transactionCount entries · ${Money.formatPaise(averagePerDayPaise)}/d",
+                                text = when {
+                                    hasBudget && showSpentMetric -> "of ${Money.formatPaise(budgetPaise!!)} · ${if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"}"
+                                    hasBudget -> "${Money.formatPaise(spentPaise)} of ${Money.formatPaise(budgetPaise!!)}"
+                                    else -> "$transactionCount entries · ${Money.formatPaise(averagePerDayPaise)}/d"
+                                },
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = safePerDayText?.let { "$it safe · ${daysLeft}d" } ?: "${Money.formatPaise(receivedPaise)} in",
@@ -2437,27 +2631,52 @@ private fun HomeOverviewCard(
                 HomeHeaderStyle.COMPACT -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (hasBudget) {
-                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
-                            } else {
-                                Money.formatPaise(spentPaise)
-                            },
-                            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (hasBudget) "$percentText% · ${Money.formatPaise(spentPaise)} spent"
-                            else "$transactionCount txns · ${Money.formatPaise(averagePerDayPaise)}/d",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    hasBudget && showSpentMetric -> "${Money.formatPaise(spentPaise)} spent"
+                                    hasBudget && left >= 0L -> "${Money.formatPaise(left)} left"
+                                    hasBudget -> "${Money.formatPaise(-left)} over"
+                                    else -> Money.formatPaise(spentPaise)
+                                },
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (hasBudget && !showSpentMetric && left < 0L) overColor
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    hasBudget && showSpentMetric -> if (left >= 0L) {
+                                        "of ${Money.formatPaise(budgetPaise!!)} · ${Money.formatPaise(left)} left"
+                                    } else {
+                                        "of ${Money.formatPaise(budgetPaise!!)} · ${Money.formatPaise(-left)} over"
+                                    }
+                                    hasBudget -> "$percentText% · ${Money.formatPaise(spentPaise)} of ${Money.formatPaise(budgetPaise!!)}"
+                                    else -> "$transactionCount txns · ${Money.formatPaise(averagePerDayPaise)}/d"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (hasBudget) {
+                            BudgetMetricPillToggle(
+                                showSpent = showSpentMetric,
+                                activeColor = pillActiveColor,
+                                activeContentColor = pillActiveContent,
+                                onSelectSpent = onToggleHeroMetric
+                            )
+                        }
                     }
                     if (hasBudget) {
                         ExpressiveWavyProgressBar(
