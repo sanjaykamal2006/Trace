@@ -94,7 +94,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -116,6 +118,7 @@ import com.jason.trace.core.Insights
 import com.jason.trace.core.Money
 import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
+import com.jason.trace.core.NotificationParser
 import com.jason.trace.core.SmsParser
 import com.jason.trace.core.TransactionFilter
 import com.jason.trace.core.TxSnapshot
@@ -1945,7 +1948,6 @@ private fun TransactionRow(
                     add(date)
                     if (tx.mergedCount > 0) add("merged ×${tx.mergedCount}")
                     if (tx.manuallyEdited) add("edited")
-                    if (tx.receiptUri.isNotBlank()) add("receipt")
                 }
                 Text(
                     metaParts.joinToString(" · "),
@@ -1954,16 +1956,6 @@ private fun TransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (tx.note.isNotBlank()) {
-                    Text(
-                        tx.note,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -2564,9 +2556,7 @@ private fun AddEditScreen(
             } ?: Direction.DEBIT
     }
     val initialNote = remember(existing?.id, reviewPrefill?.id) {
-        existing?.note
-            ?: reviewPrefill?.let { "From alert (${it.sender}): ${it.body.take(150)}" }
-            ?: ""
+        existing?.note ?: ""
     }
 
     var amountText by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialAmountText) }
@@ -2580,6 +2570,7 @@ private fun AddEditScreen(
     var newCustomCategory by remember { mutableStateOf("") }
     var showDateTimeSheet by remember { mutableStateOf(false) }
     var showAllCategoriesSheet by remember { mutableStateOf(false) }
+    var showOriginalMessageSheet by remember { mutableStateOf(false) }
     var managingCategories by remember { mutableStateOf(false) }
     var renamingCategory by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -2639,6 +2630,11 @@ private fun AddEditScreen(
         val normalisedMerchant = Categories.normaliseMerchant(merchant)
         scope.launch {
             if (existing == null) {
+                val resolvedSource = when {
+                    reviewPrefill == null -> "MANUAL"
+                    '.' in reviewPrefill.sender -> "NOTIFICATION"
+                    else -> "SMS"
+                }
                 repository.addTransaction(
                     TransactionEntity(
                         amountPaise = paise,
@@ -2647,7 +2643,9 @@ private fun AddEditScreen(
                         direction = direction.name,
                         timestampMillis = timestampMillis,
                         note = note.trim(),
-                        source = "MANUAL",
+                        source = resolvedSource,
+                        sourceSender = reviewPrefill?.sender.orEmpty(),
+                        sourceBody = reviewPrefill?.body.orEmpty(),
                         receiptUri = receiptUri
                     )
                 )
@@ -2677,6 +2675,32 @@ private fun AddEditScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        val originalBody = existing?.sourceBody?.takeIf { it.isNotBlank() }
+            ?: reviewPrefill?.body.orEmpty()
+        val originalSender = existing?.sourceSender?.takeIf { it.isNotBlank() }
+            ?: reviewPrefill?.sender.orEmpty()
+        val originalSource = existing?.source ?: if (reviewPrefill != null) {
+            if ('.' in originalSender) "NOTIFICATION" else "SMS"
+        } else ""
+        val originalIcon = when {
+            originalSource == "SMS" -> TraceIconKind.SMS
+            originalSource == "EMAIL" || originalSender in NotificationParser.EMAIL_APPS ->
+                TraceIconKind.MAIL
+            else -> TraceIconKind.NOTIFICATIONS
+        }
+        val originalSourceLabel = when {
+            originalSource == "SMS" && originalSender.isNotBlank() -> "SMS · $originalSender"
+            originalSource == "SMS" -> "SMS alert"
+            originalSource == "EMAIL" && originalSender.isNotBlank() -> "Email · $originalSender"
+            originalSource == "EMAIL" -> "Email alert"
+            originalSender in NotificationParser.EMAIL_APPS ->
+                "${NotificationParser.EMAIL_APPS[originalSender]} alert"
+            originalSender in NotificationParser.PAYMENT_APPS ->
+                "${NotificationParser.PAYMENT_APPS[originalSender]} alert"
+            originalSender.isNotBlank() -> originalSender
+            else -> "Captured alert"
+        }
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -2684,51 +2708,45 @@ private fun AddEditScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-        if (existing != null && existing.sourceBody.isNotBlank()) {
-            val context = LocalContext.current
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
+        if (originalBody.isNotBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    SectionLabel(
-                        "Original ${if (existing.source == "SMS") "SMS" else "alert"}" +
-                            if (existing.sourceSender.isNotBlank())
-                                " · ${existing.sourceSender}" else ""
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            existing.sourceBody,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
+                        TraceVectorIcon(
+                            kind = originalIcon,
+                            size = 24.dp,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (existing.source == "SMS" && existing.sourceSender.isNotBlank()) {
-                        TextButton(onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("sms:" + existing.sourceSender)
-                                    )
-                                )
-                            }
-                        }) {
-                            Text("Open in Messages", fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(4.dp))
-                            TraceVectorIcon(kind = TraceIconKind.OPEN_IN_NEW, size = 16.dp)
-                        }
+                    Column(Modifier.weight(1f)) {
+                        SectionLabel("Source")
+                        Text(
+                            originalSourceLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    ExpressiveTonalPillButton(
+                        onClick = { showOriginalMessageSheet = true },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text("View original message")
                     }
                 }
             }
@@ -3097,6 +3115,125 @@ private fun AddEditScreen(
                     onClick = ::submitExpense,
                     modifier = Modifier.fillMaxWidth().height(56.dp)
                 ) { Text(if (existing == null) "Save expense" else "Save changes") }
+            }
+        }
+    }
+
+    if (showOriginalMessageSheet) {
+        val originalBody = existing?.sourceBody?.takeIf { it.isNotBlank() }
+            ?: reviewPrefill?.body.orEmpty()
+        val originalSender = existing?.sourceSender?.takeIf { it.isNotBlank() }
+            ?: reviewPrefill?.sender.orEmpty()
+        val originalSource = existing?.source ?: if (reviewPrefill != null) {
+            if ('.' in originalSender) "NOTIFICATION" else "SMS"
+        } else ""
+        val clipboard = LocalClipboardManager.current
+        val isEmailSource = originalSource == "EMAIL" ||
+            originalSender in NotificationParser.EMAIL_APPS
+        val emailAppName = NotificationParser.EMAIL_APPS[originalSender] ?: "Gmail"
+        val paymentAppName = NotificationParser.PAYMENT_APPS[originalSender]
+        val openActionLabel = when {
+            originalSource == "SMS" -> "Open in Messages"
+            isEmailSource -> "Open in $emailAppName"
+            paymentAppName != null -> "Open $paymentAppName"
+            else -> null
+        }
+
+        PixelBottomSheet(
+            onDismissRequest = { showOriginalMessageSheet = false },
+            title = "Original message",
+            subtitle = if (originalSender.isNotBlank()) originalSender else null
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    originalBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExpressiveTonalPillButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(originalBody))
+                        Toast.makeText(context, "Message copied", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = if (openActionLabel == null) {
+                        Modifier.fillMaxWidth().height(48.dp)
+                    } else {
+                        Modifier.height(48.dp)
+                    }
+                ) {
+                    Text("Copy")
+                }
+                if (openActionLabel != null) {
+                    ExpressivePillButton(
+                        onClick = {
+                            val opened = runCatching {
+                                when {
+                                    originalSource == "SMS" -> {
+                                        val uri = if (originalSender.isNotBlank()) {
+                                            Uri.parse("sms:$originalSender")
+                                        } else {
+                                            Uri.parse("sms:")
+                                        }
+                                        val intent = Intent(Intent.ACTION_VIEW, uri)
+                                        if (intent.resolveActivity(context.packageManager) != null) {
+                                            context.startActivity(intent)
+                                            true
+                                        } else {
+                                            val fallback = Intent(Intent.ACTION_MAIN).apply {
+                                                addCategory(Intent.CATEGORY_APP_MESSAGING)
+                                            }
+                                            context.startActivity(fallback)
+                                            true
+                                        }
+                                    }
+                                    isEmailSource -> {
+                                        val pkg = if (originalSender in NotificationParser.EMAIL_APPS) {
+                                            originalSender
+                                        } else {
+                                            "com.google.android.gm"
+                                        }
+                                        val pkgIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                                        if (pkgIntent != null) {
+                                            context.startActivity(pkgIntent)
+                                        } else {
+                                            val fallback = Intent(Intent.ACTION_MAIN).apply {
+                                                addCategory(Intent.CATEGORY_APP_EMAIL)
+                                            }
+                                            context.startActivity(fallback)
+                                        }
+                                        true
+                                    }
+                                    else -> {
+                                        val pkgIntent = context.packageManager.getLaunchIntentForPackage(originalSender)
+                                        if (pkgIntent != null) {
+                                            context.startActivity(pkgIntent)
+                                            true
+                                        } else false
+                                    }
+                                }
+                            }.getOrDefault(false)
+                            if (!opened) {
+                                Toast.makeText(context, "Could not open source app", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text(openActionLabel)
+                        Spacer(Modifier.width(8.dp))
+                        TraceVectorIcon(kind = TraceIconKind.OPEN_IN_NEW, size = 16.dp)
+                    }
+                }
             }
         }
     }
