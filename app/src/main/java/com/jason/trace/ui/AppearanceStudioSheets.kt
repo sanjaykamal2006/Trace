@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -182,6 +184,7 @@ internal fun CustomAccentSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LayoutAndIconStudioSheet(
     repository: TraceRepository,
@@ -195,6 +198,7 @@ internal fun LayoutAndIconStudioSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pendingIconConfirm by remember { mutableStateOf<Pair<AppIconVariant, Boolean>?>(null) }
 
     PixelBottomSheet(
         onDismissRequest = onDismiss,
@@ -278,7 +282,7 @@ internal fun LayoutAndIconStudioSheet(
                     Column(Modifier.weight(1f)) {
                         SectionLabel("Match app icon to theme")
                         Text(
-                            "Colors the launcher dot to match your accent palette",
+                            "Changing the launcher icon briefly closes and reopens Trace.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -286,17 +290,26 @@ internal fun LayoutAndIconStudioSheet(
                     PixelSwitch(
                         checked = matchAppIcon,
                         onCheckedChange = { enabled ->
-                            scope.launch {
-                                repository.setMatchAppIcon(enabled)
-                                val target = if (enabled) autoMatchedIconKey else activeIconKey
-                                AppIconManager.applyIconKey(context, target)
+                            if (enabled) {
+                                val target = AppIconManager.variantForKey(autoMatchedIconKey)
+                                if (target.key != activeIconKey) {
+                                    pendingIconConfirm = target to true
+                                } else {
+                                    scope.launch { repository.setMatchAppIcon(true) }
+                                }
+                            } else {
+                                scope.launch { repository.setMatchAppIcon(false) }
                             }
                         }
                     )
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AppIconManager.variants) { iconVar ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    AppIconManager.variants.forEach { iconVar ->
                         val selected = activeIconKey == iconVar.key
                         Surface(
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -305,15 +318,13 @@ internal fun LayoutAndIconStudioSheet(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    scope.launch {
-                                        repository.setMatchAppIcon(false)
-                                        repository.setManualAppIcon(iconVar.key)
-                                        AppIconManager.applyIconKey(context, iconVar.key)
-                                        Toast.makeText(
-                                            context,
-                                            "App icon updated to ${iconVar.label}",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                    if (iconVar.key == activeIconKey) {
+                                        scope.launch {
+                                            repository.setMatchAppIcon(false)
+                                            repository.setManualAppIcon(iconVar.key)
+                                        }
+                                    } else {
+                                        pendingIconConfirm = iconVar to false
                                     }
                                 }
                         ) {
@@ -359,6 +370,49 @@ internal fun LayoutAndIconStudioSheet(
             Spacer(Modifier.height(8.dp))
         }
     }
+
+    pendingIconConfirm?.let { (targetIcon, enableAutoMatch) ->
+        AppIconChangeConfirmSheet(
+            targetLabel = targetIcon.label,
+            onDismiss = { pendingIconConfirm = null },
+            onConfirm = {
+                pendingIconConfirm = null
+                scope.launch {
+                    repository.setMatchAppIcon(enableAutoMatch)
+                    if (!enableAutoMatch) {
+                        repository.setManualAppIcon(targetIcon.key)
+                    }
+                    AppIconManager.applyIconKey(context, targetIcon.key)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun AppIconChangeConfirmSheet(
+    targetLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    PixelBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Update home screen icon?",
+        subtitle = "Android will briefly close and reopen Trace to switch your launcher icon to $targetLabel. All data stays safe."
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            ExpressivePillButton(
+                onClick = onConfirm,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
+            ) { Text("Update icon") }
+        }
+    }
 }
 
 @Composable
@@ -373,11 +427,13 @@ internal fun WidgetStudioSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var useLivePreviewData by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<WidgetDataSnapshot?>(null) }
 
-    LaunchedEffect(widgetTheme, privacyHide, paletteKey, customHex, surfaceStyle) {
+    LaunchedEffect(widgetTheme, privacyHide, paletteKey, customHex, surfaceStyle, useLivePreviewData) {
         snapshot = withContext(Dispatchers.IO) {
-            TraceWidgetRenderer.loadSnapshot(context)
+            if (useLivePreviewData) TraceWidgetRenderer.loadSnapshot(context)
+            else TraceWidgetRenderer.loadSamplePreviewSnapshot(context)
         }
     }
 
@@ -439,6 +495,28 @@ internal fun WidgetStudioSheet(
                 PixelSwitch(
                     checked = privacyHide,
                     onCheckedChange = { scope.launch { repository.setWidgetPrivacyHide(it) } }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Preview with my data",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        "Off shows sample data · pinned widgets always show your ledger",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                PixelSwitch(
+                    checked = useLivePreviewData,
+                    onCheckedChange = { useLivePreviewData = it }
                 )
             }
 

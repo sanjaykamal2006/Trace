@@ -120,6 +120,102 @@ data class WidgetDataSnapshot(
 
 object TraceWidgetRenderer {
 
+    suspend fun loadSamplePreviewSnapshot(context: Context): WidgetDataSnapshot {
+        val appCtx = context.applicationContext
+        val dao = TraceDatabase.create(appCtx).dao()
+        val hideAmounts = dao.getSetting(TraceDatabase.KEY_WIDGET_PRIVACY_HIDE) == "true"
+        val colors = resolveColorsFromDao(appCtx, dao)
+        val now = Calendar.getInstance()
+        val dateNow = now.time
+        val dayFmt = SimpleDateFormat("EEE", Locale.ENGLISH)
+        val sampleAmounts = listOf(42000L, 18000L, 95000L, 31000L, 64000L, 28000L, 64000L)
+        val daily7 = (0..6).map { offset ->
+            val c = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset - 6) }
+            dayFmt.format(c.time).take(2) to sampleAmounts[offset]
+        }
+        val tsToday = now.timeInMillis
+        val sampleTxns = listOf(
+            TransactionEntity(
+                id = 1,
+                amountPaise = 24000L,
+                merchant = "Morning Coffee",
+                category = "Food",
+                direction = Direction.DEBIT.name,
+                timestampMillis = tsToday,
+                accountLast4 = "4821",
+                sourceSender = "AD-HDFCBK"
+            ),
+            TransactionEntity(
+                id = 2,
+                amountPaise = 85000L,
+                merchant = "Supermarket",
+                category = "Groceries",
+                direction = Direction.DEBIT.name,
+                timestampMillis = tsToday - 86_400_000L,
+                accountLast4 = "9012",
+                sourceSender = "VM-SBIN-S"
+            ),
+            TransactionEntity(
+                id = 3,
+                amountPaise = 18000L,
+                merchant = "Metro Pass",
+                category = "Travel",
+                direction = Direction.DEBIT.name,
+                timestampMillis = tsToday - 2 * 86_400_000L,
+                accountLast4 = "1122",
+                sourceSender = "AXISBK"
+            )
+        )
+        return WidgetDataSnapshot(
+            monthLabel = SimpleDateFormat("MMM yyyy", Locale.ENGLISH).format(dateNow),
+            shortMonth = SimpleDateFormat("MMM", Locale.ENGLISH).format(dateNow),
+            spentPaise = 342000L,
+            receivedPaise = 50000L,
+            budgetPaise = 1000000L,
+            transactionCount = 12,
+            daysInMonth = now.getActualMaximum(Calendar.DAY_OF_MONTH),
+            dayOfMonth = now.get(Calendar.DAY_OF_MONTH),
+            dailyTotalsLast7 = daily7,
+            topCategories = listOf(
+                "Food" to 145000L,
+                "Groceries" to 112000L,
+                "Travel" to 85000L
+            ),
+            recentTransactions = sampleTxns,
+            hideAmounts = hideAmounts,
+            colors = colors
+        )
+    }
+
+    private suspend fun resolveColorsFromDao(
+        appCtx: Context,
+        dao: com.jason.trace.data.TraceDao
+    ): WidgetColors {
+        val themeMode = dao.getSetting(TraceDatabase.KEY_THEME_MODE)
+        val sysNight = (appCtx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val appDark = when (themeMode) {
+            "dark" -> true
+            "light" -> false
+            else -> sysNight
+        }
+        val dynamicEnabled = dao.getSetting(TraceDatabase.KEY_DYNAMIC_COLOR) != "false"
+        val paletteId = dao.getSetting(TraceDatabase.KEY_COLOR_PALETTE)
+        val customHex = dao.getSetting(TraceDatabase.KEY_CUSTOM_ACCENT_HEX)
+        val surfaceStyle = SurfaceStyle.fromId(dao.getSetting(TraceDatabase.KEY_SURFACE_STYLE))
+        val widgetTheme = WidgetThemeStyle.fromId(dao.getSetting(TraceDatabase.KEY_WIDGET_THEME))
+
+        return resolveWidgetColors(
+            context = appCtx,
+            appDark = appDark,
+            dynamicEnabled = dynamicEnabled,
+            paletteId = paletteId,
+            customHex = customHex,
+            surfaceStyle = surfaceStyle,
+            widgetTheme = widgetTheme
+        )
+    }
+
     suspend fun loadSnapshot(context: Context): WidgetDataSnapshot {
         val appCtx = context.applicationContext
         val dao = TraceDatabase.create(appCtx).dao()
@@ -187,30 +283,7 @@ object TraceWidgetRenderer {
         val budget = dao.getSetting(TraceDatabase.KEY_MONTHLY_BUDGET_PAISE)
             ?.toLongOrNull()?.takeIf { it > 0L }
         val hideAmounts = dao.getSetting(TraceDatabase.KEY_WIDGET_PRIVACY_HIDE) == "true"
-
-        val themeMode = dao.getSetting(TraceDatabase.KEY_THEME_MODE)
-        val sysNight = (appCtx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val appDark = when (themeMode) {
-            "dark" -> true
-            "light" -> false
-            else -> sysNight
-        }
-        val dynamicEnabled = dao.getSetting(TraceDatabase.KEY_DYNAMIC_COLOR) != "false"
-        val paletteId = dao.getSetting(TraceDatabase.KEY_COLOR_PALETTE)
-        val customHex = dao.getSetting(TraceDatabase.KEY_CUSTOM_ACCENT_HEX)
-        val surfaceStyle = SurfaceStyle.fromId(dao.getSetting(TraceDatabase.KEY_SURFACE_STYLE))
-        val widgetTheme = WidgetThemeStyle.fromId(dao.getSetting(TraceDatabase.KEY_WIDGET_THEME))
-
-        val colors = resolveWidgetColors(
-            context = appCtx,
-            appDark = appDark,
-            dynamicEnabled = dynamicEnabled,
-            paletteId = paletteId,
-            customHex = customHex,
-            surfaceStyle = surfaceStyle,
-            widgetTheme = widgetTheme
-        )
+        val colors = resolveColorsFromDao(appCtx, dao)
 
         val dateNow = Date()
         return WidgetDataSnapshot(

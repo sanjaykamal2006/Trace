@@ -760,7 +760,7 @@ internal fun AboutScreen(
         val headerStyle = HomeHeaderStyle.fromId(headerStylePref)
         val listDensity = ListDensity.fromId(densityPref)
         val shapeStyle = CardShapeStyle.fromId(shapeStylePref)
-        val matchAppIcon = matchAppIconPref != "false"
+        val matchAppIcon = matchAppIconPref == "true"
         val resolvedIconKey = AppIconManager.resolveKey(
             matchTheme = matchAppIcon,
             manualKey = manualAppIconPref,
@@ -768,13 +768,16 @@ internal fun AboutScreen(
             customHex = customAccentPref,
             dynamicColorEnabled = dynamicActive
         )
+        val autoIconTargetKey = AppIconManager.resolveKey(
+            matchTheme = true,
+            manualKey = manualAppIconPref,
+            paletteId = palettePref,
+            customHex = customAccentPref,
+            dynamicColorEnabled = dynamicActive
+        )
         val widgetTheme = WidgetThemeStyle.fromId(widgetThemePref)
         val widgetPrivacyHide = widgetPrivacyPref == "true"
-
-        fun syncLauncherIcon(nextMatch: Boolean = matchAppIcon, nextPaletteId: String? = palettePref, nextCustomHex: String? = customAccentPref, nextDynamic: Boolean = dynamicActive) {
-            val key = AppIconManager.resolveKey(nextMatch, manualAppIconPref, nextPaletteId, nextCustomHex, nextDynamic)
-            AppIconManager.applyIconKey(context, key)
-        }
+        var pendingIconSyncConfirm by remember { mutableStateOf<String?>(null) }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
@@ -802,9 +805,14 @@ internal fun AboutScreen(
                         onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
                     )
                     Spacer(Modifier.height(8.dp))
-                    SectionLabel("8 curated accents + custom color")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(TracePalette.entries) { palette ->
+                    SectionLabel("8 accents + custom color")
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        TracePalette.entries.forEach { palette ->
                             val selected = !dynamicActive && !useCustom && activePalette == palette
                             val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
                             Surface(
@@ -819,11 +827,6 @@ internal fun AboutScreen(
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                                 repository.setDynamicColorEnabled(false)
                                             }
-                                            syncLauncherIcon(
-                                                nextPaletteId = palette.id,
-                                                nextCustomHex = null,
-                                                nextDynamic = false
-                                            )
                                         }
                                     }
                             ) {
@@ -857,7 +860,7 @@ internal fun AboutScreen(
                                 }
                             }
                         }
-                        item {
+                        run {
                             val customSwatch = SeedColorEngine.parseHexColor(customAccentPref)?.let { Color(it) }
                                 ?: MaterialTheme.colorScheme.tertiary
                             Surface(
@@ -897,6 +900,15 @@ internal fun AboutScreen(
                             }
                         }
                     }
+                    if (!dynamicActive && autoIconTargetKey != resolvedIconKey) {
+                        ExpressiveTonalPillButton(
+                            onClick = { pendingIconSyncConfirm = autoIconTargetKey },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text("Match app icon to this color (reopens app)")
+                        }
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -916,7 +928,6 @@ internal fun AboutScreen(
                                         if (enabled && palettePref == "custom") {
                                             repository.setColorPalette(TracePalette.LIME.id)
                                         }
-                                        syncLauncherIcon(nextDynamic = enabled)
                                     }
                                 }
                             )
@@ -1009,11 +1020,22 @@ internal fun AboutScreen(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             repository.setDynamicColorEnabled(false)
                         }
-                        syncLauncherIcon(
-                            nextPaletteId = "custom",
-                            nextCustomHex = hex,
-                            nextDynamic = false
-                        )
+                    }
+                }
+            )
+        }
+
+        pendingIconSyncConfirm?.let { key ->
+            val variant = AppIconManager.variantForKey(key)
+            AppIconChangeConfirmSheet(
+                targetLabel = variant.label,
+                onDismiss = { pendingIconSyncConfirm = null },
+                onConfirm = {
+                    pendingIconSyncConfirm = null
+                    scope.launch {
+                        repository.setMatchAppIcon(false)
+                        repository.setManualAppIcon(variant.key)
+                        AppIconManager.applyIconKey(context, variant.key)
                     }
                 }
             )
