@@ -202,6 +202,12 @@ interface TraceDao {
     @Query("UPDATE unparsed_sms SET status = :status WHERE id = :id")
     suspend fun updateUnparsedStatus(id: Long, status: String)
 
+    @Query("UPDATE unparsed_sms SET status = 'IGNORED' WHERE status = 'PENDING' AND timestampMillis < :cutoffMs")
+    suspend fun ignorePendingUnparsedBefore(cutoffMs: Long)
+
+    @Query("UPDATE unparsed_sms SET status = 'IGNORED' WHERE status = 'PENDING'")
+    suspend fun ignoreAllPendingUnparsed()
+
     @Query("DELETE FROM unparsed_sms")
     suspend fun deleteAllUnparsed()
 
@@ -381,6 +387,8 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_BACKUP_FOLDER_URI = "backup_folder_uri"
         const val KEY_BACKUP_CADENCE = "backup_cadence"
         const val KEY_LAST_FOLDER_BACKUP_AT = "last_folder_backup_at"
+        const val KEY_IGNORED_UNNAMED_BEFORE_MS = "ignored_unnamed_before_ms"
+        const val KEY_IGNORED_UNNAMED_IDS = "ignored_unnamed_ids"
 
         /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -1537,6 +1545,29 @@ class TraceRepository(
     suspend fun markUnparsedAdded(id: Long) = dao.updateUnparsedStatus(id, "ADDED")
 
     suspend fun markUnparsedIgnored(id: Long) = dao.updateUnparsedStatus(id, "IGNORED")
+
+    suspend fun ignorePendingUnparsedBefore(cutoffMs: Long) =
+        dao.ignorePendingUnparsedBefore(cutoffMs)
+
+    suspend fun ignoreAllPendingUnparsed() = dao.ignoreAllPendingUnparsed()
+
+    suspend fun ignoreUnnamedBefore(cutoffMs: Long) {
+        val current = dao.getSetting(TraceDatabase.KEY_IGNORED_UNNAMED_BEFORE_MS)?.toLongOrNull() ?: 0L
+        if (cutoffMs > current) {
+            putSetting(TraceDatabase.KEY_IGNORED_UNNAMED_BEFORE_MS, cutoffMs.toString())
+        }
+    }
+
+    suspend fun ignoreUnnamedTransactionIds(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val existing = dao.getSetting(TraceDatabase.KEY_IGNORED_UNNAMED_IDS)
+            ?.split(",")
+            ?.mapNotNull { it.trim().toLongOrNull() }
+            ?.toMutableSet()
+            ?: mutableSetOf()
+        existing.addAll(ids)
+        putSetting(TraceDatabase.KEY_IGNORED_UNNAMED_IDS, existing.joinToString(","))
+    }
 
     // --- Slice 4: encrypted backup / restore ---
 

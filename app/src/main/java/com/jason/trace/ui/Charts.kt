@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jason.trace.core.CategorySpend
 import com.jason.trace.core.Insights
@@ -397,7 +398,9 @@ fun BudgetGauge(
     percentUsed: Double,
     centreText: String,
     subText: String,
-    arcColor: Color
+    arcColor: Color,
+    gaugeWidth: Dp = 208.dp,
+    gaugeHeight: Dp = 112.dp
 ) {
     val animated by animateFloatAsState(
         targetValue = (percentUsed.coerceIn(0.0, 100.0) / 100.0).toFloat(),
@@ -406,10 +409,10 @@ fun BudgetGauge(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
-        modifier = Modifier.fillMaxWidth().height(128.dp).padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().height(gaugeHeight + 16.dp).padding(top = 8.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Canvas(Modifier.size(width = 208.dp, height = 112.dp)) {
+        Canvas(Modifier.size(width = gaugeWidth, height = gaugeHeight)) {
             val stroke = 16.dp.toPx()
             val arcSize = Size(size.width - stroke, (size.height - stroke) * 2)
             val topLeft = Offset(stroke / 2, stroke / 2)

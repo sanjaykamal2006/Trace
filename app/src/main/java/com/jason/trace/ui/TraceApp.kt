@@ -761,7 +761,7 @@ fun TraceApp(
                                             showMonthSheet = showHomeMonthSheet,
                                             onDismissMonthSheet = { showHomeMonthSheet = false },
                                             onSelectMonth = { homeSelectedMonth = it },
-                                            pendingReviewCount = pendingReview.size,
+                                            pendingReviewItems = pendingReview,
                                             autoTrackingEnabled = autoTrackingText == "true",
                                             onOpenReview = { pushScreen(Screen.REVIEW) },
                                             onEnableAutoTracking = ::requestSmsPermission,
@@ -1123,7 +1123,7 @@ private fun HomeScreen(
     showMonthSheet: Boolean,
     onDismissMonthSheet: () -> Unit,
     onSelectMonth: (TransactionFilter.YearMonthKey?) -> Unit,
-    pendingReviewCount: Int,
+    pendingReviewItems: List<UnparsedSmsEntity>,
     autoTrackingEnabled: Boolean,
     onOpenReview: () -> Unit,
     onEnableAutoTracking: () -> Unit,
@@ -1150,6 +1150,14 @@ private fun HomeScreen(
         dismissedRecurringRaw?.split("\u001E")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
     }
     val budgetPaise = budgetText?.toLongOrNull()
+    val ignoredUnnamedBeforeRaw by repository.observeSetting(TraceDatabase.KEY_IGNORED_UNNAMED_BEFORE_MS)
+        .collectAsState(initial = null)
+    val ignoredUnnamedIdsRaw by repository.observeSetting(TraceDatabase.KEY_IGNORED_UNNAMED_IDS)
+        .collectAsState(initial = null)
+    val ignoredBeforeMs = ignoredUnnamedBeforeRaw?.toLongOrNull() ?: 0L
+    val ignoredIds = remember(ignoredUnnamedIdsRaw) {
+        ignoredUnnamedIdsRaw?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet().orEmpty()
+    }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showSubscriptionsSheet by remember { mutableStateOf(false) }
     var quickNamingTxn by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -1292,8 +1300,21 @@ private fun HomeScreen(
         datePreset != TransactionFilter.DatePreset.ALL ||
         effectiveMode != null || effectiveAccount != null ||
         minText.isNotBlank() || maxText.isNotBlank()
-    val unnamedTransactions = remember(transactions) {
-        transactions.filter { MerchantMemory.isSentinel(it.merchant) }
+    val currentMonthStartMillis = remember(currentYm) {
+        TransactionFilter.monthBounds(currentYm.year, currentYm.month).first
+    }
+    val unnamedTransactions = remember(transactions, ignoredBeforeMs, ignoredIds) {
+        transactions.filter { tx ->
+            MerchantMemory.isSentinel(tx.merchant) &&
+                tx.timestampMillis >= ignoredBeforeMs &&
+                tx.id !in ignoredIds
+        }
+    }
+    val pastUnnamedCount = remember(unnamedTransactions, currentMonthStartMillis) {
+        unnamedTransactions.count { it.timestampMillis < currentMonthStartMillis }
+    }
+    val pastReviewCount = remember(pendingReviewItems, currentMonthStartMillis) {
+        pendingReviewItems.count { it.timestampMillis < currentMonthStartMillis }
     }
     val customCategoryEntities by repository.customCategories
         .collectAsState(initial = emptyList())
@@ -1334,6 +1355,12 @@ private fun HomeScreen(
             )
             if (unnamedTransactions.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
+                val onlyPastUnnamed = pastUnnamedCount > 0 && pastUnnamedCount == unnamedTransactions.size
+                val alertCopy = when {
+                    onlyPastUnnamed -> "$pastUnnamedCount past-month need${if (pastUnnamedCount == 1) "s" else ""} a name"
+                    pastUnnamedCount > 0 -> "${unnamedTransactions.size} need a name ($pastUnnamedCount past)"
+                    else -> "${unnamedTransactions.size} need${if (unnamedTransactions.size == 1) "s" else ""} a name · Tap to tag"
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1344,7 +1371,7 @@ private fun HomeScreen(
                         .clickable { quickNamingTxn = unnamedTransactions.first() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1355,19 +1382,45 @@ private fun HomeScreen(
                                 .background(MaterialTheme.colorScheme.error)
                         )
                         Text(
-                            text = "${unnamedTransactions.size} need${if (unnamedTransactions.size == 1) "s" else ""} a name · Tap to tag",
+                            text = alertCopy,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
+                        Surface(
+                            onClick = {
+                                homeScope.launch {
+                                    if (pastUnnamedCount > 0) {
+                                        repository.ignoreUnnamedBefore(currentMonthStartMillis)
+                                    } else {
+                                        repository.ignoreUnnamedTransactionIds(unnamedTransactions.map { it.id })
+                                    }
+                                }
+                            },
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = if (pastUnnamedCount > 0 && !onlyPastUnnamed) "Ignore past" else "Ignore",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
-            if (pendingReviewCount > 0) {
+            if (pendingReviewItems.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
+                val onlyPastReview = pastReviewCount > 0 && pastReviewCount == pendingReviewItems.size
+                val reviewCopy = when {
+                    onlyPastReview -> "$pastReviewCount past alert${if (pastReviewCount == 1) "" else "s"} need review"
+                    pastReviewCount > 0 -> "${pendingReviewItems.size} alerts need review ($pastReviewCount past)"
+                    else -> "${pendingReviewItems.size} alert${if (pendingReviewItems.size == 1) "" else "s"} need review"
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -1378,20 +1431,40 @@ private fun HomeScreen(
                         .clickable { onOpenReview() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 16.dp)
                         Text(
-                            "$pendingReviewCount alert${if (pendingReviewCount == 1) "" else "s"} need review · Tap",
+                            reviewCopy,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
+                        Surface(
+                            onClick = {
+                                homeScope.launch {
+                                    if (pastReviewCount > 0) {
+                                        repository.ignorePendingUnparsedBefore(currentMonthStartMillis)
+                                    } else {
+                                        repository.ignoreAllPendingUnparsed()
+                                    }
+                                }
+                            },
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = if (pastReviewCount > 0 && !onlyPastReview) "Ignore past" else "Ignore",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1710,9 +1783,11 @@ private fun HomeScreen(
                 )
             }
             itemsIndexed(dayTxs, key = { _, tx -> tx.id }) { index, tx ->
+                val suppressAlert = tx.timestampMillis < ignoredBeforeMs || tx.id in ignoredIds
                 TransactionRow(
                     tx = tx,
                     dayGroupLabel = label,
+                    suppressUnknownAlert = suppressAlert,
                     shape = segmentedShape(index, dayTxs.size),
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -1832,6 +1907,10 @@ private fun HomeScreen(
             recentMerchants = recentNamedMerchants,
             categories = allCategories,
             onDismiss = { quickNamingTxn = null },
+            onIgnore = {
+                quickNamingTxn = null
+                homeScope.launch { repository.ignoreUnnamedTransactionIds(listOf(target.id)) }
+            },
             onOpenFullEdit = {
                 quickNamingTxn = null
                 onEdit(target)
@@ -1907,15 +1986,50 @@ private fun HomeOverviewCard(
     val overColor = if (dark) BudgetOverDark else BudgetOver
     val overBg = MaterialTheme.colorScheme.errorContainer
     val overContent = MaterialTheme.colorScheme.onErrorContainer
-    val barColor = when (budgetStatus.alert) {
-        BudgetAlert.NONE -> MaterialTheme.colorScheme.primary
-        BudgetAlert.WARNING -> warningColor
-        BudgetAlert.OVER -> overColor
+    val barColor = when {
+        budgetStatus.alert == BudgetAlert.OVER -> overColor
+        budgetStatus.alert == BudgetAlert.WARNING -> warningColor
+        else -> MaterialTheme.colorScheme.primary
     }
+    val hasBudget = budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null
+    val left = budgetStatus.leftPaise ?: 0L
+    val percent = budgetStatus.percentUsed ?: 0.0
+    val percentText = formatPercent(percent)
+    val nowCal = Calendar.getInstance()
+    val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+    val dayOfMonth = nowCal.get(Calendar.DAY_OF_MONTH).coerceIn(1, daysInMonth)
+    val daysLeft = (daysInMonth - dayOfMonth + 1).coerceAtLeast(1)
+    val paceFraction = dayOfMonth.toDouble() / daysInMonth.toDouble()
+    val isPacingHot = hasBudget && showDailySafe && left > 0L &&
+        (percent >= 65.0 || (percent / 100.0) > paceFraction + 0.12)
+    val activeAccent = when {
+        budgetStatus.alert == BudgetAlert.OVER -> overColor
+        budgetStatus.alert == BudgetAlert.WARNING || isPacingHot -> warningColor
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val hasUpcomingBills = trueSafe != null && trueSafe.upcomingBillsCount > 0 && trueSafe.upcomingBillsPaise > 0L
+    val safePerDayText = if (hasBudget && left > 0L && showDailySafe) {
+        if (hasUpcomingBills) {
+            val freeOver = trueSafe!!.trueFreeLeftPaise < 0L
+            if (freeOver) "${Money.formatPaise(-trueSafe.trueFreeLeftPaise)} short"
+            else "${Money.formatPaise(trueSafe.trueDailySafePaise)}/day"
+        } else {
+            "${Money.formatPaise(left / daysLeft)}/day"
+        }
+    } else null
+    val safeFooterCopy = if (hasBudget && left > 0L && showDailySafe) {
+        if (hasUpcomingBills) {
+            val freeOver = trueSafe!!.trueFreeLeftPaise < 0L
+            if (freeOver) "${Money.formatPaise(-trueSafe.trueFreeLeftPaise)} short after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
+            else "${Money.formatPaise(trueSafe.trueDailySafePaise)}/day safe · after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
+        } else {
+            "${Money.formatPaise(left / daysLeft)}/day safe"
+        }
+    } else null
 
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
         shape = RoundedCornerShape(cardRadius),
@@ -1930,7 +2044,38 @@ private fun HomeOverviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel(periodLabel)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = periodLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = activeAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (hasBudget && (isPacingHot || budgetStatus.alert != BudgetAlert.NONE)) {
+                        Surface(
+                            color = if (budgetStatus.alert == BudgetAlert.OVER) overBg else warningBg,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    budgetStatus.alert == BudgetAlert.OVER -> "Over budget"
+                                    budgetStatus.alert == BudgetAlert.WARNING -> "$percentText% used"
+                                    else -> "Watch pace"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (budgetStatus.alert == BudgetAlert.OVER) overContent else warningColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 ExpressiveTonalPillButton(
                     onClick = onChangeBudget,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
@@ -1942,11 +2087,6 @@ private fun HomeOverviewCard(
                 }
             }
 
-            val hasBudget = budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null
-            val left = budgetStatus.leftPaise ?: 0L
-            val percent = budgetStatus.percentUsed ?: 0.0
-            val percentText = formatPercent(percent)
-
             when (layout.headerStyle) {
                 HomeHeaderStyle.RING -> {
                     val ringTrack = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1956,12 +2096,12 @@ private fun HomeOverviewCard(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(80.dp),
+                            modifier = Modifier.size(112.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            val sweepFrac = if (hasBudget) (percent.coerceIn(0.0, 100.0) / 100.0).toFloat() else 0.25f
+                            val sweepFrac = if (hasBudget) (percent.coerceIn(0.0, 100.0) / 100.0).toFloat() else 0.30f
                             Canvas(Modifier.fillMaxSize()) {
-                                val sw = 8.dp.toPx()
+                                val sw = 16.dp.toPx()
                                 drawArc(
                                     color = ringTrack,
                                     startAngle = -90f,
@@ -1970,49 +2110,111 @@ private fun HomeOverviewCard(
                                     style = Stroke(width = sw, cap = StrokeCap.Round)
                                 )
                                 drawArc(
-                                    color = if (hasBudget) barColor else ringTrack,
+                                    color = if (hasBudget) activeAccent else ringTrack,
                                     startAngle = -90f,
                                     sweepAngle = 360f * sweepFrac,
                                     useCenter = false,
                                     style = Stroke(width = sw, cap = StrokeCap.Round)
                                 )
                             }
-                            Text(
-                                text = if (hasBudget) "$percentText%" else "$transactionCount",
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overColor
-                                else MaterialTheme.colorScheme.onSurface
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = if (hasBudget) "$percentText%" else "$transactionCount",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overColor
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (hasBudget) "used" else "entries",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = Money.formatPaise(spentPaise),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                                text = when {
+                                    hasBudget && left >= 0L -> "Left this month"
+                                    hasBudget -> "Over budget by"
+                                    else -> "Spent this month"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = activeAccent
+                            )
+                            Text(
+                                text = if (hasBudget) {
+                                    Money.formatPaise(if (left >= 0L) left else -left)
+                                } else {
+                                    Money.formatPaise(spentPaise)
+                                },
+                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
+                                color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
                             Text(
                                 text = if (hasBudget) {
-                                    if (left >= 0L) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise!!)}"
-                                    else "${Money.formatPaise(-left)} over budget"
+                                    "${Money.formatPaise(spentPaise)} spent of ${Money.formatPaise(budgetPaise!!)}"
                                 } else {
-                                    "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d"
+                                    "${Money.formatPaise(averagePerDayPaise)}/day avg"
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (receivedPaise > 0L) {
+                            if (receivedPaise > 0L || !hasBudget) {
                                 Text(
-                                    text = "+${Money.formatPaise(receivedPaise)} received",
+                                    text = if (receivedPaise > 0L) "$transactionCount entries · +${Money.formatPaise(receivedPaise)} in"
+                                    else "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    if (safeFooterCopy != null) {
+                        Surface(
+                            onClick = onOpenSubscriptions,
+                            color = when {
+                                hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L -> overBg
+                                isPacingHot -> warningBg
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val footColor = when {
+                                    hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L -> overContent
+                                    isPacingHot -> warningColor
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                                Text(
+                                    text = safeFooterCopy,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = footColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "$daysLeft ${if (daysLeft == 1) "day" else "days"} left",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = footColor.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -2024,66 +2226,73 @@ private fun HomeOverviewCard(
                             percentUsed = percent,
                             centreText = if (left >= 0L) Money.formatPaise(left) else "-${Money.formatPaise(-left)}",
                             subText = if (left >= 0L) "left of ${Money.formatPaise(budgetPaise!!)}" else "over budget",
-                            arcColor = barColor
+                            arcColor = activeAccent,
+                            gaugeWidth = 240.dp,
+                            gaugeHeight = 128.dp
                         )
                     } else {
                         Text(
                             Money.formatPaise(spentPaise),
-                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = onOpenSubscriptions,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(50)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "${Money.formatPaise(spentPaise)} spent",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = "Spent ${Money.formatPaise(spentPaise)} · $transactionCount txns",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold
                             )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
                             Text(
-                                "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = safePerDayText?.let { "$it safe · ${daysLeft}d" } ?: "${Money.formatPaise(averagePerDayPaise)}/d",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = activeAccent
                             )
-                        }
-                        if (receivedPaise > 0L) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    "+${Money.formatPaise(receivedPaise)} in",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
                         }
                     }
                 }
                 HomeHeaderStyle.BENTO -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            text = if (hasBudget) {
+                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
+                            } else {
+                                Money.formatPaise(spentPaise)
+                            },
+                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (hasBudget) "of ${Money.formatPaise(budgetPaise!!)}" else "total spent",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -2098,20 +2307,25 @@ private fun HomeOverviewCard(
                                 )
                                 Text(
                                     Money.formatPaise(spentPaise),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1
                                 )
                                 Text(
-                                    "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    if (receivedPaise > 0L) "$transactionCount txns · +${Money.formatPaise(receivedPaise)}"
+                                    else "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         Surface(
-                            color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overBg
-                            else MaterialTheme.colorScheme.primaryContainer,
+                            onClick = onOpenSubscriptions,
+                            color = when {
+                                hasBudget && budgetStatus.alert == BudgetAlert.OVER -> overBg
+                                isPacingHot -> warningBg
+                                else -> MaterialTheme.colorScheme.primaryContainer
+                            },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -2119,120 +2333,103 @@ private fun HomeOverviewCard(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                val tileFg = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overContent
-                                else MaterialTheme.colorScheme.onPrimaryContainer
+                                val tileFg = when {
+                                    hasBudget && budgetStatus.alert == BudgetAlert.OVER -> overContent
+                                    isPacingHot -> warningColor
+                                    else -> MaterialTheme.colorScheme.onPrimaryContainer
+                                }
                                 Text(
-                                    if (hasBudget) (if (left >= 0L) "Left" else "Over") else "Daily avg",
+                                    text = if (hasBudget) (if (left >= 0L) "Safe pace" else "Over") else "Daily avg",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = tileFg.copy(alpha = 0.8f)
+                                    color = tileFg.copy(alpha = 0.85f)
                                 )
                                 Text(
-                                    if (hasBudget) {
-                                        if (left >= 0L) Money.formatPaise(left) else Money.formatPaise(-left)
-                                    } else {
-                                        Money.formatPaise(averagePerDayPaise)
+                                    text = when {
+                                        safePerDayText != null -> safePerDayText
+                                        hasBudget -> "$percentText%"
+                                        else -> Money.formatPaise(averagePerDayPaise)
                                     },
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = tileFg,
                                     maxLines = 1
                                 )
                                 Text(
-                                    if (hasBudget) "$percentText% used" else if (receivedPaise > 0L) "+${Money.formatPaise(receivedPaise)} in" else "Per day",
+                                    text = if (hasBudget) "$percentText% used · ${daysLeft}d left" else "Per day",
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = tileFg.copy(alpha = 0.85f)
+                                    color = tileFg.copy(alpha = 0.88f)
                                 )
                             }
                         }
                     }
                     if (hasBudget) {
-                        Spacer(Modifier.height(4.dp))
                         ExpressiveWavyProgressBar(
                             progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
-                            color = barColor,
-                            height = 8.dp,
-                            wavy = budgetStatus.alert != BudgetAlert.NONE,
+                            color = activeAccent,
+                            height = 16.dp,
+                            wavy = budgetStatus.alert != BudgetAlert.NONE || isPacingHot,
                             animateWave = budgetStatus.alert != BudgetAlert.NONE
                         )
                     }
                 }
                 HomeHeaderStyle.METER -> {
-                    Text(
-                        Money.formatPaise(spentPaise),
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        maxLines = 1
-                    )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
+                        Text(
+                            text = if (hasBudget) {
+                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
+                            } else {
+                                Money.formatPaise(spentPaise)
+                            },
+                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        if (hasBudget) {
                             Text(
-                                "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = "$percentText%",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = activeAccent
                             )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                "${Money.formatPaise(averagePerDayPaise)}/day avg",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        if (receivedPaise > 0L) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    "+${Money.formatPaise(receivedPaise)} in",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
                         }
                     }
                     if (hasBudget) {
-                        Spacer(Modifier.height(4.dp))
                         ExpressiveWavyProgressBar(
                             progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
-                            color = barColor,
-                            height = 8.dp,
-                            wavy = budgetStatus.alert != BudgetAlert.NONE,
+                            color = activeAccent,
+                            height = 16.dp,
+                            wavy = budgetStatus.alert != BudgetAlert.NONE || isPacingHot,
                             animateWave = budgetStatus.alert != BudgetAlert.NONE
                         )
+                    }
+                    Surface(
+                        onClick = onOpenSubscriptions,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (left >= 0) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise!!)}"
-                                else "${Money.formatPaise(-left)} over ${Money.formatPaise(budgetPaise!!)}",
-                                color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                text = if (hasBudget) "${Money.formatPaise(spentPaise)} of ${Money.formatPaise(budgetPaise!!)}"
+                                else "$transactionCount entries · ${Money.formatPaise(averagePerDayPaise)}/d",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "$percentText% used",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = safePerDayText?.let { "$it safe · ${daysLeft}d" } ?: "${Money.formatPaise(receivedPaise)} in",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                                color = activeAccent
                             )
                         }
                     }
@@ -2244,23 +2441,28 @@ private fun HomeOverviewCard(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Text(
-                            Money.formatPaise(spentPaise),
-                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                            text = if (hasBudget) {
+                                if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over"
+                            } else {
+                                Money.formatPaise(spentPaise)
+                            },
+                            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.ExtraBold,
+                            color = if (hasBudget && left < 0L) overColor else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                         Text(
-                            if (hasBudget) "$percentText% used · ${if (left >= 0L) Money.formatPaise(left) else "-${Money.formatPaise(-left)}"} left"
-                            else "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d",
+                            text = if (hasBudget) "$percentText% · ${Money.formatPaise(spentPaise)} spent"
+                            else "$transactionCount txns · ${Money.formatPaise(averagePerDayPaise)}/d",
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (hasBudget) {
-                        Spacer(Modifier.height(4.dp))
                         ExpressiveWavyProgressBar(
                             progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
-                            color = barColor,
+                            color = activeAccent,
                             height = 8.dp,
                             wavy = false,
                             animateWave = false
@@ -2270,56 +2472,19 @@ private fun HomeOverviewCard(
             }
 
             if (hasBudget) {
-                if (left > 0 && showDailySafe) {
-                    val nowCal = Calendar.getInstance()
-                    val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-                    val daysLeft = (daysInMonth - nowCal.get(Calendar.DAY_OF_MONTH) + 1)
-                        .coerceAtLeast(1)
-                    val hasUpcomingBills = trueSafe != null && trueSafe.upcomingBillsCount > 0 && trueSafe.upcomingBillsPaise > 0L
-                    val pillText = if (hasUpcomingBills) {
-                        val freeOver = trueSafe!!.trueFreeLeftPaise < 0L
-                        if (freeOver) {
-                            "${Money.formatPaise(-trueSafe.trueFreeLeftPaise)} short after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
-                        } else {
-                            "${Money.formatPaise(trueSafe.trueDailySafePaise)}/day free · after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
-                        }
-                    } else {
-                        "${Money.formatPaise(left / daysLeft)}/day safe · $daysLeft ${if (daysLeft == 1) "day" else "days"} left"
-                    }
-                    Surface(
-                        onClick = onOpenSubscriptions,
-                        color = if (hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        },
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            pillText,
-                            color = if (hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                    }
-                }
                 if (upcomingHike != null && showDailySafe) {
                     Surface(
                         onClick = onOpenSubscriptions,
                         color = warningBg,
-                        shape = RoundedCornerShape(50)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             "Bill hike: ${upcomingHike.merchant} +${formatPercent(upcomingHike.priceHikePercent ?: 0.0)}% · Tap to view",
                             color = warningColor,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -2331,20 +2496,18 @@ private fun HomeOverviewCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             TraceVectorIcon(kind = TraceIconKind.WARNING, size = 16.dp)
                             Text(
                                 when (budgetStatus.alert) {
-                                    BudgetAlert.WARNING ->
-                                        "Heads up — you've used $percentText% of this month's budget."
-                                    BudgetAlert.OVER ->
-                                        "Budget reached — you're at $percentText% of this month's budget."
+                                    BudgetAlert.WARNING -> "Heads up — $percentText% of budget used."
+                                    BudgetAlert.OVER -> "Budget exceeded ($percentText% used)."
                                     BudgetAlert.NONE -> ""
                                 },
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -2352,7 +2515,7 @@ private fun HomeOverviewCard(
                 }
             } else {
                 Text(
-                    "Set a monthly budget to track 80% and 100% alerts.",
+                    "Set a monthly budget to track 80% & 100% alerts.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -2623,6 +2786,7 @@ internal fun BudgetDialog(
 private fun TransactionRow(
     tx: TransactionEntity,
     dayGroupLabel: String,
+    suppressUnknownAlert: Boolean = false,
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -2643,7 +2807,8 @@ private fun TransactionRow(
     }
     val datePattern = if (dayGroupLabel == "Today" || dayGroupLabel == "Yesterday") "h:mm a" else "d MMM, h:mm a"
     val date = SimpleDateFormat(datePattern, Locale.ENGLISH).format(Date(tx.timestampMillis))
-    val isUnknown = MerchantMemory.isSentinel(tx.merchant)
+    val isUnknownSentinel = MerchantMemory.isSentinel(tx.merchant)
+    val isUnknown = isUnknownSentinel && !suppressUnknownAlert
     val categoryColor = if (isUnknown) MaterialTheme.colorScheme.error else CategoryColors.forCategory(tx.category)
     val initial = Categories.smartInitial(tx.merchant)
 
@@ -2719,7 +2884,11 @@ private fun TransactionRow(
             Spacer(Modifier.width(if (compactRow) 8.dp else 16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (isUnknown) "Needs name · Tap to tag" else tx.merchant.ifBlank { "Needs name" },
+                    text = when {
+                        isUnknown -> "Needs name · Tap to tag"
+                        isUnknownSentinel -> "Unnamed"
+                        else -> tx.merchant.ifBlank { "Needs name" }
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = if (isUnknown) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

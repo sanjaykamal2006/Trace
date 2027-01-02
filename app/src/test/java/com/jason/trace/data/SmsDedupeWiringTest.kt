@@ -141,6 +141,18 @@ class SmsDedupeWiringTest {
             }
         }
 
+        override suspend fun ignorePendingUnparsedBefore(cutoffMs: Long) {
+            unparsedFlow.value = unparsedFlow.value.map {
+                if (it.status == "PENDING" && it.timestampMillis < cutoffMs) it.copy(status = "IGNORED") else it
+            }
+        }
+
+        override suspend fun ignoreAllPendingUnparsed() {
+            unparsedFlow.value = unparsedFlow.value.map {
+                if (it.status == "PENDING") it.copy(status = "IGNORED") else it
+            }
+        }
+
         override suspend fun deleteAllUnparsed() {
             unparsedFlow.value = emptyList()
         }

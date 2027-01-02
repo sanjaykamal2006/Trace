@@ -558,6 +558,7 @@ internal fun QuickNameSheet(
     recentMerchants: List<String>,
     categories: List<String>,
     onDismiss: () -> Unit,
+    onIgnore: () -> Unit,
     onOpenFullEdit: () -> Unit,
     onSave: (merchant: String, category: String, saveRule: Boolean) -> Unit
 ) {
@@ -768,7 +769,9 @@ internal fun QuickNameSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Later") }
+                    TextButton(onClick = onIgnore) {
+                        Text("Ignore", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     ExpressivePillButton(
                         enabled = merchantInput.trim().isNotEmpty(),
                         onClick = { onSave(merchantInput.trim(), selectedCategory, saveRule) },
