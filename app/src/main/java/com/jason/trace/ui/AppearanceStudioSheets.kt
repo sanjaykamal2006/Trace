@@ -60,6 +60,8 @@ import com.jason.trace.data.TraceRepository
 import com.jason.trace.widget.TraceActivityWidgetProvider
 import com.jason.trace.widget.TraceCookieWidgetProvider
 import com.jason.trace.widget.TraceInsightsWidgetProvider
+import com.jason.trace.widget.TraceQuickWidgetProvider
+import com.jason.trace.widget.TraceSparkWidgetProvider
 import com.jason.trace.widget.TraceWidgetKind
 import com.jason.trace.widget.TraceWidgetProvider
 import com.jason.trace.widget.TraceWidgetRenderer
@@ -305,6 +307,48 @@ internal fun LayoutAndIconStudioSheet(
                         onCheckedChange = { scope.launch { repository.setNavAutoHide(it) } }
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Swipe between main screens",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Swipe left/right across Home, Summary, and Profile",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PixelSwitch(
+                        checked = navConfig.swipeTabsEnabled,
+                        onCheckedChange = { scope.launch { repository.setSwipeTabsEnabled(it) } }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Touch haptics",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Pixel vibration feedback on tabs, buttons, and switches",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PixelSwitch(
+                        checked = navConfig.hapticsEnabled,
+                        onCheckedChange = { scope.launch { repository.setHapticsEnabled(it) } }
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -486,6 +530,8 @@ internal fun WidgetStudioSheet(
             TraceWidgetKind.LEDGER -> TraceActivityWidgetProvider::class.java
             TraceWidgetKind.INSIGHTS -> TraceInsightsWidgetProvider::class.java
             TraceWidgetKind.COOKIE -> TraceCookieWidgetProvider::class.java
+            TraceWidgetKind.SPARK -> TraceSparkWidgetProvider::class.java
+            TraceWidgetKind.QUICK -> TraceQuickWidgetProvider::class.java
         }
         val mgr = AppWidgetManager.getInstance(context)
         if (mgr.isRequestPinAppWidgetSupported) {
@@ -503,7 +549,7 @@ internal fun WidgetStudioSheet(
     PixelBottomSheet(
         onDismissRequest = onDismiss,
         title = "Home screen widgets",
-        subtitle = "4 resizable variations. Long-press any widget on Home to resize."
+        subtitle = "6 resizable 4K widgets. Long-press any widget on Home to resize."
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -581,6 +627,8 @@ internal fun WidgetStudioSheet(
                         TraceWidgetKind.LEDGER -> 320f to 190f
                         TraceWidgetKind.INSIGHTS -> 320f to 165f
                         TraceWidgetKind.COOKIE -> 168f to 168f
+                        TraceWidgetKind.SPARK -> 320f to 165f
+                        TraceWidgetKind.QUICK -> 320f to 165f
                     }
                     val previewBmp = remember(snap, kind) {
                         TraceWidgetRenderer.renderBitmap(context, kind, snap, previewW, previewH)

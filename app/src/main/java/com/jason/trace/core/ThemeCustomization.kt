@@ -80,7 +80,9 @@ data class TraceLayoutConfig(
     val listDensity: ListDensity = ListDensity.COZY,
     val shapeStyle: CardShapeStyle = CardShapeStyle.PIXEL,
     val navBarStyle: NavBarStyle = NavBarStyle.ROOMY,
-    val navAutoHide: Boolean = true
+    val navAutoHide: Boolean = true,
+    val swipeTabsEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true
 )
 
 data class TonalSchemeArgb(

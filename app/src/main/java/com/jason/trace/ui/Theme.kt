@@ -1,6 +1,7 @@
 package com.jason.trace.ui
 
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -13,9 +14,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -55,6 +58,14 @@ val BudgetOverDark = Color(0xFFFFB4AB)
 val LocalTraceDarkTheme = staticCompositionLocalOf { false }
 val LocalTraceLayout = staticCompositionLocalOf { TraceLayoutConfig() }
 val LocalTraceBrandDotColor = staticCompositionLocalOf { TraceLime }
+
+enum class TraceHapticKind { TICK, CONFIRM, TOGGLE_ON, TOGGLE_OFF, REJECT, TAB }
+
+fun interface TraceHapticPerformer {
+    fun perform(kind: TraceHapticKind)
+}
+
+val LocalTraceHaptics = staticCompositionLocalOf { TraceHapticPerformer {} }
 
 enum class TracePalette(
     val id: String,
@@ -734,10 +745,33 @@ fun TraceTheme(
         baseScheme
     }
     val brandDotColor = colorScheme.primary
+    val view = LocalView.current
+    val hapticsEnabled = layoutConfig.hapticsEnabled
+    val hapticPerformer = remember(view, hapticsEnabled) {
+        TraceHapticPerformer { kind ->
+            if (!hapticsEnabled) return@TraceHapticPerformer
+            val constant = when (kind) {
+                TraceHapticKind.CONFIRM -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+                else HapticFeedbackConstants.KEYBOARD_TAP
+                TraceHapticKind.REJECT -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT
+                else HapticFeedbackConstants.LONG_PRESS
+                TraceHapticKind.TOGGLE_ON -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_ON
+                else HapticFeedbackConstants.CLOCK_TICK
+                TraceHapticKind.TOGGLE_OFF -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.TOGGLE_OFF
+                else HapticFeedbackConstants.CLOCK_TICK
+                TraceHapticKind.TAB -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK
+                else HapticFeedbackConstants.CLOCK_TICK
+                TraceHapticKind.TICK -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                else HapticFeedbackConstants.CLOCK_TICK
+            }
+            view.performHapticFeedback(constant)
+        }
+    }
     CompositionLocalProvider(
         LocalTraceDarkTheme provides darkTheme,
         LocalTraceLayout provides layoutConfig,
-        LocalTraceBrandDotColor provides brandDotColor
+        LocalTraceBrandDotColor provides brandDotColor,
+        LocalTraceHaptics provides hapticPerformer
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,

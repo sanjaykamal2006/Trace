@@ -2,11 +2,15 @@
 <resources>
     <string name="app_name">Trace</string>
     <string name="widget_pulse_label">Trace · Budget Pulse</string>
-    <string name="widget_pulse_desc">Resizable live spend, semi-circular budget gauge, wavy bar &amp; quick + Add.</string>
+    <string name="widget_pulse_desc">4K live spend, speedometer gauge, wavy bar &amp; quick + Add.</string>
     <string name="widget_activity_label">Trace · Live Ledger</string>
-    <string name="widget_activity_desc">Recent transactions with category dots, month total &amp; quick + Add.</string>
+    <string name="widget_activity_desc">Recent transactions with bank tags, category dots &amp; + Add.</string>
     <string name="widget_insights_label">Trace · 7-Day Charts</string>
-    <string name="widget_insights_desc">7-day spend bar chart and top spending categories on your home screen.</string>
+    <string name="widget_insights_desc">7-day bar chart and top spending categories on your home screen.</string>
     <string name="widget_cookie_label">Trace · Cookie Stamp</string>
-    <string name="widget_cookie_desc">Minimal Pixel expressive badge showing budget left or daily safe pace.</string>
+    <string name="widget_cookie_desc">M3 scalloped cookie showing budget left or spend from 1×1 to 3×3.</string>
+    <string name="widget_spark_label">Trace · Spend Sparkline</string>
+    <string name="widget_spark_desc">14-day smooth spending curve, today velocity &amp; daily average.</string>
+    <string name="widget_quick_label">Trace · Quick Log &amp; Ring</string>
+    <string name="widget_quick_desc">Category donut ring with 1-tap Food, Travel, Shop &amp; Other logging.</string>
 </resources>

@@ -355,6 +355,8 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_SHAPE_STYLE = "shape_style" // pixel | crisp
         const val KEY_NAV_BAR_STYLE = "nav_bar_style" // compact | roomy | labeled
         const val KEY_NAV_AUTO_HIDE = "nav_auto_hide" // true | false
+        const val KEY_SWIPE_TABS_ENABLED = "swipe_tabs_enabled" // true | false
+        const val KEY_HAPTICS_ENABLED = "haptics_enabled" // true | false
         const val KEY_MATCH_APP_ICON = "match_app_icon" // true | false
         const val KEY_MANUAL_APP_ICON = "manual_app_icon" // lime..slate
         const val KEY_WIDGET_THEME = "widget_theme" // match | oled | light | accent
@@ -613,6 +615,12 @@ class TraceRepository(
 
     suspend fun setNavAutoHide(autoHide: Boolean) =
         putSetting(TraceDatabase.KEY_NAV_AUTO_HIDE, autoHide.toString())
+
+    suspend fun setSwipeTabsEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_SWIPE_TABS_ENABLED, enabled.toString())
+
+    suspend fun setHapticsEnabled(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_HAPTICS_ENABLED, enabled.toString())
 
     suspend fun setMatchAppIcon(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_MATCH_APP_ICON, enabled.toString())

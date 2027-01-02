@@ -54,6 +54,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +98,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,6 +145,7 @@ import com.jason.trace.data.TransactionEntity
 import com.jason.trace.data.UnparsedSmsEntity
 import com.jason.trace.sms.ImportResult
 import com.jason.trace.sms.SmsHistoryImporter
+import com.jason.trace.widget.TraceWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -228,6 +232,7 @@ internal suspend fun copyImageToAppStorage(
 fun TraceApp(
     repository: TraceRepository,
     externalRoute: String? = null,
+    externalCategory: String? = null,
     onConsumeExternalRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -238,6 +243,7 @@ fun TraceApp(
     var navBarVisible by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var reviewPrefill by remember { mutableStateOf<UnparsedSmsEntity?>(null) }
+    var preselectedCategory by remember { mutableStateOf<String?>(null) }
     var splitPrefill by remember { mutableStateOf<SplitPrefill?>(null) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
     var showOnboardingGuide by remember { mutableStateOf(false) }
@@ -265,6 +271,7 @@ fun TraceApp(
             runCatching {
                 repository.cleanupPromoAndActivationRows()
                 repository.cleanupExactDuplicates()
+                TraceWidgetProvider.refreshAll(context.applicationContext)
             }
         }
     }
@@ -273,6 +280,7 @@ fun TraceApp(
         navBarVisible = true
         editing = null
         reviewPrefill = null
+        preselectedCategory = null
         splitPrefill = null
         screenStack = if (tab == Screen.HOME) listOf(Screen.HOME) else listOf(Screen.HOME, tab)
     }
@@ -291,11 +299,13 @@ fun TraceApp(
             Screen.ADD -> {
                 editing = null
                 reviewPrefill = null
+                preselectedCategory = null
             }
             Screen.SPLITS -> splitPrefill = null
             else -> {
                 editing = null
                 reviewPrefill = null
+                preselectedCategory = null
                 splitPrefill = null
             }
         }
@@ -304,12 +314,13 @@ fun TraceApp(
         }
     }
 
-    LaunchedEffect(externalRoute, onboardingDone, locked) {
+    LaunchedEffect(externalRoute, externalCategory, onboardingDone, locked) {
         if (externalRoute != null && onboardingDone == true && locked == false) {
             when (externalRoute) {
                 MainActivity.ROUTE_ADD_EXPENSE -> {
                     editing = null
                     reviewPrefill = null
+                    preselectedCategory = externalCategory
                     pushScreen(Screen.ADD)
                 }
                 MainActivity.ROUTE_SUMMARY -> selectRootTab(Screen.SUMMARY)
@@ -653,8 +664,29 @@ fun TraceApp(
                     val screenSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                     val screenEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                     val layoutCfg = LocalTraceLayout.current
+                    val haptics = LocalTraceHaptics.current
                     val effectiveNavVisible = !layoutCfg.navAutoHide || navBarVisible
                     val showRootNav = screen == Screen.HOME || screen == Screen.SUMMARY || screen == Screen.ABOUT
+                    val rootTabs = remember { listOf(Screen.HOME, Screen.SUMMARY, Screen.ABOUT) }
+                    val pagerState = rememberPagerState(initialPage = 0) { rootTabs.size }
+                    val rootIndex = rootTabs.indexOf(screen)
+                    LaunchedEffect(rootIndex) {
+                        if (rootIndex >= 0 && pagerState.currentPage != rootIndex) {
+                            pagerState.animateScrollToPage(rootIndex)
+                        }
+                    }
+                    LaunchedEffect(pagerState, showRootNav) {
+                        if (!showRootNav) return@LaunchedEffect
+                        snapshotFlow { pagerState.settledPage }
+                            .collect { pageIdx ->
+                                val tab = rootTabs[pageIdx]
+                                val cur = screenStack.lastOrNull()
+                                if (cur in rootTabs && cur != tab) {
+                                    haptics.perform(TraceHapticKind.TAB)
+                                    selectRootTab(tab)
+                                }
+                            }
+                    }
                     val fabBottomOffset by animateDpAsState(
                         targetValue = when {
                             !showRootNav || !effectiveNavVisible -> 16.dp
@@ -671,108 +703,126 @@ fun TraceApp(
                             .nestedScroll(navScrollConnection)
                     ) {
                         AnimatedContent(
-                            targetState = screen,
+                            targetState = if (showRootNav) Screen.HOME else screen,
                             modifier = Modifier.fillMaxSize(),
                             transitionSpec = {
                                 (fadeIn(screenEffects) + slideInHorizontally(screenSpatial) { it / 16 })
                                     .togetherWith(fadeOut(screenEffects) + slideOutHorizontally(screenSpatial) { -it / 16 })
                             },
                             label = "screenTransition"
-                        ) { current ->
-                            when (current) {
-                                Screen.HOME -> HomeScreen(
-                                    repository = repository,
-                                    listState = homeListState,
-                                    selectedMonth = homeSelectedMonth,
-                                    showMonthSheet = showHomeMonthSheet,
-                                    onDismissMonthSheet = { showHomeMonthSheet = false },
-                                    onSelectMonth = { homeSelectedMonth = it },
-                                    pendingReviewCount = pendingReview.size,
-                                    autoTrackingEnabled = autoTrackingText == "true",
-                                    onOpenReview = { pushScreen(Screen.REVIEW) },
-                                    onEnableAutoTracking = ::requestSmsPermission,
-                                    onOpenGuide = { showOnboardingGuide = true },
-                                    onAdd = ::openAdd,
-                                    onEdit = { editing = it; reviewPrefill = null; pushScreen(Screen.ADD) }
-                                )
-                                Screen.SUMMARY -> SummaryScreen(
-                                    repository = repository,
-                                    onBindExportAction = { summaryExportAction = it }
-                                )
-                                Screen.SPLITS -> SplitsScreen(
-                                    repository = repository,
-                                    listState = splitsListState,
-                                    showCreateSheet = showSplitBuilderSheet,
-                                    prefill = splitPrefill,
-                                    onConsumePrefill = { splitPrefill = null },
-                                    onDismissCreateSheet = { showSplitBuilderSheet = false },
-                                    onOpenCreateSheet = { showSplitBuilderSheet = true }
-                                )
-                                Screen.ADD -> AddEditScreen(
-                                    repository = repository,
-                                    existing = editing,
-                                    reviewPrefill = reviewPrefill,
-                                    onSaved = reviewPrefill?.let { item ->
-                                        {
-                                            scope.launch { repository.markUnparsedAdded(item.id) }
-                                            reviewPrefill = null
-                                        }
-                                    },
-                                    onDeleted = { deleted ->
-                                        scope.launch {
-                                            val result = snackbarHostState.showSnackbar(
-                                                message = "Deleted ${deleted.merchant}",
-                                                actionLabel = "Undo",
-                                                duration = SnackbarDuration.Short
-                                            )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                repository.addTransaction(deleted)
-                                            } else {
-                                                repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
-                                            }
-                                        }
-                                    },
-                                    onSplitTransaction = { tx ->
-                                        splitPrefill = SplitPrefill(
-                                            title = tx.merchant.takeIf { it.isNotBlank() && it != "(unknown)" } ?: "Shared bill",
-                                            amountPaise = tx.amountPaise,
-                                            category = tx.category
+                        ) { layerScreen ->
+                            if (layerScreen == Screen.HOME) {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    userScrollEnabled = showRootNav && layoutCfg.swipeTabsEnabled,
+                                    beyondViewportPageCount = 0,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    when (rootTabs[page]) {
+                                        Screen.HOME -> HomeScreen(
+                                            repository = repository,
+                                            listState = homeListState,
+                                            selectedMonth = homeSelectedMonth,
+                                            showMonthSheet = showHomeMonthSheet,
+                                            onDismissMonthSheet = { showHomeMonthSheet = false },
+                                            onSelectMonth = { homeSelectedMonth = it },
+                                            pendingReviewCount = pendingReview.size,
+                                            autoTrackingEnabled = autoTrackingText == "true",
+                                            onOpenReview = { pushScreen(Screen.REVIEW) },
+                                            onEnableAutoTracking = ::requestSmsPermission,
+                                            onOpenGuide = { showOnboardingGuide = true },
+                                            onAdd = ::openAdd,
+                                            onEdit = { editing = it; reviewPrefill = null; pushScreen(Screen.ADD) }
                                         )
-                                        showSplitBuilderSheet = true
-                                        pushScreen(Screen.SPLITS)
-                                    },
-                                    onDone = ::popScreen
-                                )
-                                Screen.ABOUT -> AboutScreen(
-                                    repository = repository,
-                                    autoTrackingEnabled = autoTrackingText?.toBooleanStrictOrNull(),
-                                    pendingReviewCount = pendingReview.size,
-                                    importState = importState,
-                                    smsBlockedHint = smsBlockedHint,
-                                    onEnableAutoTracking = ::requestSmsPermission,
-                                    onImportSms = runImport,
-                                    onOpenReview = { pushScreen(Screen.REVIEW) },
-                                    onOpenSplits = { pushScreen(Screen.SPLITS) },
-                                    onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
-                                    onOpenGuide = { showOnboardingGuide = true },
-                                    appLockEnabled = appLockEnabled,
-                                    onToggleAppLock = ::toggleAppLock
-                                )
-                                Screen.REVIEW -> ReviewScreen(
-                                    repository = repository,
-                                    onAddManually = { item ->
-                                        editing = null
-                                        reviewPrefill = item
-                                        pushScreen(Screen.ADD)
-                                    },
-                                    onBack = ::popScreen
-                                )
+                                        Screen.SUMMARY -> SummaryScreen(
+                                            repository = repository,
+                                            onBindExportAction = { summaryExportAction = it }
+                                        )
+                                        Screen.ABOUT -> AboutScreen(
+                                            repository = repository,
+                                            autoTrackingEnabled = autoTrackingText?.toBooleanStrictOrNull(),
+                                            pendingReviewCount = pendingReview.size,
+                                            importState = importState,
+                                            smsBlockedHint = smsBlockedHint,
+                                            onEnableAutoTracking = ::requestSmsPermission,
+                                            onImportSms = runImport,
+                                            onOpenReview = { pushScreen(Screen.REVIEW) },
+                                            onOpenSplits = { pushScreen(Screen.SPLITS) },
+                                            onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
+                                            onOpenGuide = { showOnboardingGuide = true },
+                                            appLockEnabled = appLockEnabled,
+                                            onToggleAppLock = ::toggleAppLock
+                                        )
+                                        else -> Unit
+                                    }
+                                }
+                            } else {
+                                when (layerScreen) {
+                                    Screen.SPLITS -> SplitsScreen(
+                                        repository = repository,
+                                        listState = splitsListState,
+                                        showCreateSheet = showSplitBuilderSheet,
+                                        prefill = splitPrefill,
+                                        onConsumePrefill = { splitPrefill = null },
+                                        onDismissCreateSheet = { showSplitBuilderSheet = false },
+                                        onOpenCreateSheet = { showSplitBuilderSheet = true }
+                                    )
+                                    Screen.ADD -> AddEditScreen(
+                                        repository = repository,
+                                        existing = editing,
+                                        reviewPrefill = reviewPrefill,
+                                        preselectedCategory = preselectedCategory,
+                                        onSaved = reviewPrefill?.let { item ->
+                                            {
+                                                scope.launch { repository.markUnparsedAdded(item.id) }
+                                                reviewPrefill = null
+                                            }
+                                        },
+                                        onDeleted = { deleted ->
+                                            scope.launch {
+                                                val result = snackbarHostState.showSnackbar(
+                                                    message = "Deleted ${deleted.merchant}",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (result == SnackbarResult.ActionPerformed) {
+                                                    repository.addTransaction(deleted)
+                                                } else {
+                                                    repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
+                                                }
+                                            }
+                                        },
+                                        onSplitTransaction = { tx ->
+                                            splitPrefill = SplitPrefill(
+                                                title = tx.merchant.takeIf { it.isNotBlank() && it != "(unknown)" } ?: "Shared bill",
+                                                amountPaise = tx.amountPaise,
+                                                category = tx.category
+                                            )
+                                            showSplitBuilderSheet = true
+                                            pushScreen(Screen.SPLITS)
+                                        },
+                                        onDone = ::popScreen
+                                    )
+                                    Screen.REVIEW -> ReviewScreen(
+                                        repository = repository,
+                                        onAddManually = { item ->
+                                            editing = null
+                                            reviewPrefill = item
+                                            pushScreen(Screen.ADD)
+                                        },
+                                        onBack = ::popScreen
+                                    )
+                                    else -> Unit
+                                }
                             }
                         }
 
                         if (screen == Screen.HOME) {
                             ExtendedFloatingActionButton(
-                                onClick = ::openAdd,
+                                onClick = {
+                                    haptics.perform(TraceHapticKind.CONFIRM)
+                                    openAdd()
+                                },
                                 expanded = homeFabExpanded && effectiveNavVisible,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -786,7 +836,10 @@ fun TraceApp(
                             )
                         } else if (screen == Screen.SPLITS) {
                             ExtendedFloatingActionButton(
-                                onClick = { showSplitBuilderSheet = true },
+                                onClick = {
+                                    haptics.perform(TraceHapticKind.CONFIRM)
+                                    showSplitBuilderSheet = true
+                                },
                                 expanded = splitsFabExpanded,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -860,6 +913,7 @@ private fun FloatingPillNavBar(
     }
     val showLabels = style == NavBarStyle.LABELED
 
+    val haptics = LocalTraceHaptics.current
     Surface(
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -874,7 +928,10 @@ private fun FloatingPillNavBar(
             tabs.forEach { (tab, icon, desc) ->
                 val selected = current == tab
                 Surface(
-                    onClick = { onSelect(tab) },
+                    onClick = {
+                        haptics.perform(TraceHapticKind.TAB)
+                        onSelect(tab)
+                    },
                     shape = RoundedCornerShape(50),
                     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1832,9 +1889,13 @@ internal fun CategoryChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val haptics = LocalTraceHaptics.current
     FilterChip(
         selected = selected,
-        onClick = onClick,
+        onClick = {
+            haptics.perform(TraceHapticKind.TICK)
+            onClick()
+        },
         leadingIcon = if (selected) {
             { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 16.dp) }
         } else if (color != null) {
@@ -2100,12 +2161,16 @@ private fun TransactionRow(
     val initial = tx.merchant.trim().firstOrNull()?.uppercase() ?: "?"
 
     val layout = LocalTraceLayout.current
+    val haptics = LocalTraceHaptics.current
     val compactRow = layout.listDensity == ListDensity.DENSE
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable { onClick() },
+            .clickable {
+                haptics.perform(TraceHapticKind.TICK)
+                onClick()
+            },
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
@@ -2780,6 +2845,7 @@ private fun AddEditScreen(
     repository: TraceRepository,
     existing: TransactionEntity?,
     reviewPrefill: UnparsedSmsEntity? = null,
+    preselectedCategory: String? = null,
     onSaved: (() -> Unit)? = null,
     onDeleted: ((TransactionEntity) -> Unit)? = null,
     onSplitTransaction: ((TransactionEntity) -> Unit)? = null,
@@ -2807,9 +2873,10 @@ private fun AddEditScreen(
             ?: reviewPrefill?.let { Categories.merchantInText(it.body) }
             ?: ""
     }
-    val initialCategory = remember(existing?.id, reviewPrefill?.id) {
+    val initialCategory = remember(existing?.id, reviewPrefill?.id, preselectedCategory) {
         existing?.category
             ?: reviewPrefill?.let { Categories.categoriseFromText(initialMerchant, it.body) }
+            ?: preselectedCategory?.takeIf { it.isNotBlank() }
             ?: Categories.UNCATEGORISED
     }
     val initialDirection = remember(existing?.id, reviewPrefill?.id) {

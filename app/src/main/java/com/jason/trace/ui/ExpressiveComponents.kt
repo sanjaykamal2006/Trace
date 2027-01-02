@@ -91,8 +91,12 @@ fun ExpressivePillButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
     content: @Composable RowScope.() -> Unit
 ) {
+    val haptics = LocalTraceHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.perform(TraceHapticKind.CONFIRM)
+            onClick()
+        },
         shapes = ButtonDefaults.shapes(),
         modifier = modifier,
         enabled = enabled,
@@ -112,8 +116,12 @@ fun ExpressiveOutlinedPillButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
+    val haptics = LocalTraceHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.perform(TraceHapticKind.TICK)
+            onClick()
+        },
         shapes = ButtonDefaults.shapes(),
         modifier = modifier,
         enabled = enabled,
@@ -135,8 +143,12 @@ fun ExpressiveTonalPillButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
+    val haptics = LocalTraceHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.perform(TraceHapticKind.TICK)
+            onClick()
+        },
         shapes = ButtonDefaults.shapes(),
         modifier = modifier,
         enabled = enabled,
@@ -158,8 +170,12 @@ fun ExpressiveDangerTonalButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
+    val haptics = LocalTraceHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.perform(TraceHapticKind.REJECT)
+            onClick()
+        },
         shapes = ButtonDefaults.shapes(),
         modifier = modifier,
         enabled = enabled,
@@ -299,6 +315,7 @@ fun <T> ExpressiveSegmentedRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalTraceHaptics.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
@@ -307,7 +324,10 @@ fun <T> ExpressiveSegmentedRow(
             val isSelected = option == selected
             ToggleButton(
                 checked = isSelected,
-                onCheckedChange = { onSelect(option) },
+                onCheckedChange = {
+                    haptics.perform(TraceHapticKind.TICK)
+                    onSelect(option)
+                },
                 shapes = when {
                     options.size == 1 -> ToggleButtonDefaults.shapes()
                     index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -355,10 +375,14 @@ fun ExpressiveQuickActionTile(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "tileCorner"
     )
+    val haptics = LocalTraceHaptics.current
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(corner))
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptics.perform(TraceHapticKind.TICK)
+                onClick()
+            },
         shape = RoundedCornerShape(corner),
         color = containerColor,
         contentColor = contentColor
@@ -419,9 +443,13 @@ fun PixelSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalTraceHaptics.current
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = { next ->
+            haptics.perform(if (next) TraceHapticKind.TOGGLE_ON else TraceHapticKind.TOGGLE_OFF)
+            onCheckedChange(next)
+        },
         modifier = modifier,
         colors = SwitchDefaults.colors(
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,

@@ -1043,7 +1043,7 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SUMMARY,
-                        title = "Home screen widgets (4 styles)",
+                        title = "Home screen widgets (6 styles)",
                         subtitle = "${widgetTheme.label}${if (widgetPrivacyHide) " · Hidden ₹" else ""} · Preview & pin resizable widgets",
                         trailing = {
                             TraceVectorIcon(

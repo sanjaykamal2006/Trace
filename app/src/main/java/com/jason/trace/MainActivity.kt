@@ -27,11 +27,13 @@ import com.jason.trace.ui.TraceTheme
 
 class MainActivity : ComponentActivity() {
     private val pendingRoute = mutableStateOf<String?>(null)
+    private val pendingCategory = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingRoute.value = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
+        pendingCategory.value = intent?.getStringExtra(EXTRA_PRESELECT_CATEGORY)
         val repository = TraceRepository(TraceDatabase.create(applicationContext).dao(), applicationContext)
         setContent {
             val themeMode by repository
@@ -64,6 +66,12 @@ class MainActivity : ComponentActivity() {
             val navAutoHidePref by repository
                 .observeSetting(TraceDatabase.KEY_NAV_AUTO_HIDE)
                 .collectAsState(initial = null)
+            val swipeTabsPref by repository
+                .observeSetting(TraceDatabase.KEY_SWIPE_TABS_ENABLED)
+                .collectAsState(initial = null)
+            val hapticsPref by repository
+                .observeSetting(TraceDatabase.KEY_HAPTICS_ENABLED)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
@@ -82,7 +90,9 @@ class MainActivity : ComponentActivity() {
                 listDensity = ListDensity.fromId(densityPref),
                 shapeStyle = CardShapeStyle.fromId(shapeStylePref),
                 navBarStyle = NavBarStyle.fromId(navBarStylePref),
-                navAutoHide = navAutoHidePref != "false"
+                navAutoHide = navAutoHidePref != "false",
+                swipeTabsEnabled = swipeTabsPref != "false",
+                hapticsEnabled = hapticsPref != "false"
             )
             SideEffect {
                 if (appLock == "true") {
@@ -114,7 +124,11 @@ class MainActivity : ComponentActivity() {
                 TraceApp(
                     repository = repository,
                     externalRoute = pendingRoute.value,
-                    onConsumeExternalRoute = { pendingRoute.value = null }
+                    externalCategory = pendingCategory.value,
+                    onConsumeExternalRoute = {
+                        pendingRoute.value = null
+                        pendingCategory.value = null
+                    }
                 )
             }
         }
@@ -123,11 +137,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(EXTRA_PRESELECT_CATEGORY)?.let { pendingCategory.value = it }
         intent.getStringExtra(EXTRA_OPEN_ROUTE)?.let { pendingRoute.value = it }
     }
 
     companion object {
         const val EXTRA_OPEN_ROUTE = "extra_open_route"
+        const val EXTRA_PRESELECT_CATEGORY = "extra_preselect_category"
         const val ROUTE_ADD_EXPENSE = "add_expense"
         const val ROUTE_SUMMARY = "summary"
         const val ROUTE_SPLITS = "splits"
