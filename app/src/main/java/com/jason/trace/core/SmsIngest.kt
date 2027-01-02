@@ -55,7 +55,7 @@ object SmsIngest {
             return if (hasAmount && hasVerb) SmsOutcome.NeedsReview
             else SmsOutcome.Ignored
         }
-        val parsed = SmsParser.parse(body)
+        val parsed = SmsParser.parse(body, sender.orEmpty())
         if (parsed != null) return SmsOutcome.Parsed(parsed)
         if (SmsParser.isForeignTransaction(body)) return SmsOutcome.NeedsReview
 

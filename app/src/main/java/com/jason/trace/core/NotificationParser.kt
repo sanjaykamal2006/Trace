@@ -150,13 +150,15 @@ object NotificationParser {
         val utr = smsParsed?.utr
             ?: utrRegex.find(combined)?.groupValues?.get(1)?.uppercase()?.takeIf { c -> c.any { it.isDigit() } }
 
+        val mode = PAYMENT_APPS[packageName] ?: EMAIL_APPS[packageName]
         return ParsedSms(
             amountPaise = amountPaise,
             direction = direction,
             merchant = merchant,
             utr = utr,
             accountLast4 = smsParsed?.accountLast4,
-            mode = PAYMENT_APPS[packageName] ?: EMAIL_APPS[packageName]
+            mode = mode,
+            bankName = BankDetector.detectBankName(packageName, combined, smsParsed?.accountLast4, mode)
         )
     }
 

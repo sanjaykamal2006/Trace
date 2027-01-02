@@ -109,6 +109,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.jason.trace.MainActivity
 import com.jason.trace.core.AppLock
+import com.jason.trace.core.BankDetector
 import com.jason.trace.core.BudgetAlert
 import com.jason.trace.core.BudgetAlerts
 import com.jason.trace.core.BudgetStatus
@@ -156,6 +157,9 @@ private fun TransactionEntity.toSnapshot() = TxSnapshot(
     source = source,
     mode = mode
 )
+
+private fun TransactionEntity.detectedAccountLabel(): String? =
+    BankDetector.detectAccountLabel(sourceSender, sourceBody, accountLast4, mode)
 
 internal suspend fun copyImageToAppStorage(
     context: android.content.Context,
@@ -925,6 +929,7 @@ private fun HomeScreen(
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var datePreset by remember { mutableStateOf(TransactionFilter.DatePreset.ALL) }
     var selectedMode by remember { mutableStateOf<String?>(null) }
+    var selectedAccount by remember { mutableStateOf<String?>(null) }
     var minText by remember { mutableStateOf("") }
     var maxText by remember { mutableStateOf("") }
     var showFilters by remember { mutableStateOf(false) }
@@ -1002,6 +1007,10 @@ private fun HomeScreen(
         TransactionFilter.modesPresent(snapshots)
     }
     val effectiveMode = selectedMode?.takeIf { it in presentModes }
+    val presentAccounts = remember(transactions) {
+        transactions.mapNotNull { it.detectedAccountLabel() }.distinct().sorted()
+    }
+    val effectiveAccount = selectedAccount?.takeIf { it in presentAccounts }
     val filteredSnapshots = remember(
         snapshots, effectiveMonth, query, effectiveCategory, datePreset,
         effectiveMode, minText, maxText
@@ -1021,14 +1030,17 @@ private fun HomeScreen(
             mode = effectiveMode
         )
     }
-    val filtered = remember(transactions, filteredSnapshots) {
+    val filtered = remember(transactions, filteredSnapshots, effectiveAccount) {
         val queues = transactions.groupBy { it.toSnapshot() }
             .mapValues { ArrayDeque(it.value) }
-        filteredSnapshots.mapNotNull { queues[it]?.removeFirstOrNull() }
+        val base = filteredSnapshots.mapNotNull { queues[it]?.removeFirstOrNull() }
+        if (effectiveAccount == null) base
+        else base.filter { it.detectedAccountLabel() == effectiveAccount }
     }
     val isFiltering = query.isNotBlank() || effectiveCategory != null ||
         datePreset != TransactionFilter.DatePreset.ALL ||
-        effectiveMode != null || minText.isNotBlank() || maxText.isNotBlank()
+        effectiveMode != null || effectiveAccount != null ||
+        minText.isNotBlank() || maxText.isNotBlank()
 
     LazyColumn(
         state = listState,
@@ -1136,7 +1148,8 @@ private fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     )
                     val advancedActive = datePreset != TransactionFilter.DatePreset.ALL ||
-                        effectiveMode != null || minText.isNotBlank() || maxText.isNotBlank()
+                        effectiveMode != null || effectiveAccount != null ||
+                        minText.isNotBlank() || maxText.isNotBlank()
                     Surface(
                         onClick = { showFilters = !showFilters },
                         shape = CircleShape,
@@ -1207,6 +1220,28 @@ private fun HomeScreen(
                                     ) {
                                         selectedMode =
                                             if (effectiveMode == mode) null else mode
+                                    }
+                                }
+                            }
+                        }
+                        if (presentAccounts.isNotEmpty()) {
+                            SectionLabel("Bank / account")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    CategoryChip(
+                                        label = "All accounts",
+                                        color = null,
+                                        selected = effectiveAccount == null
+                                    ) { selectedAccount = null }
+                                }
+                                items(presentAccounts) { account ->
+                                    CategoryChip(
+                                        label = account,
+                                        color = null,
+                                        selected = effectiveAccount == account
+                                    ) {
+                                        selectedAccount =
+                                            if (effectiveAccount == account) null else account
                                     }
                                 }
                             }
@@ -2012,6 +2047,7 @@ private fun TransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val acctLabel = tx.detectedAccountLabel()
                 val metaParts = buildList {
                     add(tx.category)
                     when (direction) {
@@ -2019,6 +2055,7 @@ private fun TransactionRow(
                         Direction.SELF_TRANSFER -> add("Transfer")
                         Direction.DEBIT, Direction.CREDIT -> Unit
                     }
+                    if (acctLabel != null) add(acctLabel)
                     add(date)
                     if (tx.mergedCount > 0) add("merged ×${tx.mergedCount}")
                     if (tx.manuallyEdited) add("edited")
@@ -2314,6 +2351,73 @@ private fun SummaryScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        val byAccount = remember(transactions, targetYear, targetMonth) {
+            val calAcct = Calendar.getInstance()
+            val map = linkedMapOf<String, Long>()
+            for (tx in transactions) {
+                calAcct.timeInMillis = tx.timestampMillis
+                if (calAcct.get(Calendar.YEAR) != targetYear ||
+                    calAcct.get(Calendar.MONTH) != targetMonth - 1
+                ) continue
+                val label = tx.detectedAccountLabel() ?: continue
+                val delta = when (Direction.fromName(tx.direction)) {
+                    Direction.DEBIT -> tx.amountPaise
+                    Direction.REFUND -> -tx.amountPaise
+                    else -> 0L
+                }
+                if (delta != 0L) map[label] = (map[label] ?: 0L) + delta
+            }
+            map.entries.filter { it.value > 0L }.sortedByDescending { it.value }
+        }
+        if (byAccount.isNotEmpty()) {
+            val maxAcct = byAccount.maxOf { it.value }.coerceAtLeast(1L)
+            val totalAcct = byAccount.sumOf { it.value }.coerceAtLeast(1L)
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SectionLabel("By bank & account")
+                    byAccount.forEach { (acct, net) ->
+                        val pct = ((net.toDouble() / totalAcct.toDouble()) * 100).toInt()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    acct,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "${Money.formatPaise(net)} · $pct%",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            ExpressiveWavyProgressBar(
+                                progress = (net.toFloat() / maxAcct.toFloat()).coerceIn(0f, 1f),
+                                color = MaterialTheme.colorScheme.primary,
+                                height = 8.dp,
+                                wavy = false,
+                                animateWave = false
+                            )
                         }
                     }
                 }
@@ -2762,18 +2866,27 @@ private fun AddEditScreen(
                 TraceIconKind.MAIL
             else -> TraceIconKind.NOTIFICATIONS
         }
-        val originalSourceLabel = when {
-            originalSource == "SMS" && originalSender.isNotBlank() -> "SMS · $originalSender"
-            originalSource == "SMS" -> "SMS alert"
-            originalSource == "EMAIL" && originalSender.isNotBlank() -> "Email · $originalSender"
-            originalSource == "EMAIL" -> "Email alert"
-            originalSender in NotificationParser.EMAIL_APPS ->
-                "${NotificationParser.EMAIL_APPS[originalSender]} alert"
-            originalSender in NotificationParser.PAYMENT_APPS ->
-                "${NotificationParser.PAYMENT_APPS[originalSender]} alert"
-            originalSender.isNotBlank() -> originalSender
-            else -> "Captured alert"
-        }
+        val detectedAccount = BankDetector.detectAccountLabel(
+            sourceSender = originalSender,
+            sourceBody = originalBody,
+            accountLast4 = existing?.accountLast4,
+            mode = existing?.mode
+        )
+        val originalSourceLabel = listOfNotNull(
+            when {
+                originalSource == "SMS" && originalSender.isNotBlank() -> "SMS · $originalSender"
+                originalSource == "SMS" -> "SMS alert"
+                originalSource == "EMAIL" && originalSender.isNotBlank() -> "Email · $originalSender"
+                originalSource == "EMAIL" -> "Email alert"
+                originalSender in NotificationParser.EMAIL_APPS ->
+                    "${NotificationParser.EMAIL_APPS[originalSender]} alert"
+                originalSender in NotificationParser.PAYMENT_APPS ->
+                    "${NotificationParser.PAYMENT_APPS[originalSender]} alert"
+                originalSender.isNotBlank() -> originalSender
+                else -> if (originalBody.isNotBlank()) "Captured alert" else null
+            },
+            detectedAccount
+        ).joinToString(" · ")
 
         Column(
             modifier = Modifier

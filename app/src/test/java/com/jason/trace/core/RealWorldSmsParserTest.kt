@@ -549,4 +549,36 @@ class RealWorldSmsParserTest {
         assertEquals(500L, parsed!!.amountPaise)
         assertNull(parsed.merchant)
     }
+
+    @Test
+    fun `BankDetector identifies bank and account tail across Slice, HDFC, SBI and ignores counterparty VPAs`() {
+        val sliceParsed = SmsParser.parse(
+            "Successfully paid Rs.599 from slice a/c XX0111 to ZEE ENTERTAINMENT ENTERPRISES on 01-Jan-27 via UPI AutoPay.",
+            sender = "VM-SLCBNK-S"
+        )
+        assertEquals("Slice", sliceParsed?.bankName)
+        assertEquals("Slice ••0111", BankDetector.formatAccountLabel(sliceParsed?.bankName, sliceParsed?.accountLast4))
+
+        val hdfcParsed = SmsParser.parse(
+            "Sent Rs.450.00 From HDFC Bank A/c *1234 To SWIGGY On 26/08/26 Ref 418276539012",
+            sender = "AD-HDFCBK"
+        )
+        assertEquals("HDFC Bank", hdfcParsed?.bankName)
+        assertEquals("HDFC Bank ••1234", BankDetector.formatAccountLabel(hdfcParsed?.bankName, hdfcParsed?.accountLast4))
+
+        // Sender-only detection when body says only "Your A/c XX1001"
+        val sbiBank = BankDetector.detectBankName("VM-SBIN-S", "Dear UPI user A/c X1001 debited by 305.0")
+        assertEquals("SBI", sbiBank)
+
+        // Email domain fallback
+        val iciciBank = BankDetector.detectBankName("alerts@icicibank.com", "Rs.199 debited from A/c XX280")
+        assertEquals("ICICI Bank", iciciBank)
+
+        // Counterparty VPA "@okhdfcbank" must NOT falsely assign HDFC Bank as user's bank
+        val vpaTrap = BankDetector.detectBankName(
+            "com.google.android.apps.nbu.paisa.user",
+            "You received Rs.500 from ANITA RAO@okhdfcbank via UPI"
+        )
+        assertEquals("Google Pay", vpaTrap)
+    }
 }

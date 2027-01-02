@@ -424,7 +424,7 @@ object EmailAlertParser {
             .joinToString("\n")
             .take(1500)
         if (SmsParser.isIgnorable(full)) return SmsOutcome.Ignored
-        val parsed = SmsParser.parse(full)
+        val parsed = SmsParser.parse(full, decodedFrom)
         if (parsed != null) return SmsOutcome.Parsed(parsed)
         if (SmsParser.isForeignTransaction(full)) return SmsOutcome.NeedsReview
         return if (amountRegex.containsMatchIn(full) && transactionVerbRegex.containsMatchIn(full)) {

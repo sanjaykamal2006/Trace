@@ -31,7 +31,8 @@ data class ParsedSms(
     val merchant: String?,
     val utr: String?,
     val accountLast4: String?,
-    val mode: String? // UPI / CARD / IMPS / NEFT / ATM, when stated
+    val mode: String?, // UPI / CARD / IMPS / NEFT / ATM, when stated
+    val bankName: String? = null
 )
 
 object SmsParser {
@@ -233,7 +234,7 @@ object SmsParser {
         Regex("""\b(?:atm\s*(?:wdl|withdrawal|cash|txn)?|atw\b|cash\s+withdrawal)\b""", RegexOption.IGNORE_CASE)
             .containsMatchIn(lower)
 
-    fun parse(body: String): ParsedSms? {
+    fun parse(body: String, sender: String = ""): ParsedSms? {
         val text = body.trim()
         if (text.isEmpty()) return null
         val lower = text.lowercase()
@@ -292,7 +293,8 @@ object SmsParser {
             merchant = merchant?.let { Categories.normaliseMerchant(it) }?.ifBlank { null },
             utr = utr,
             accountLast4 = last4,
-            mode = mode
+            mode = mode,
+            bankName = BankDetector.detectBankName(sender, text, last4, mode)
         )
     }
 

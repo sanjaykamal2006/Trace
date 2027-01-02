@@ -22,6 +22,7 @@ import android.widget.RemoteViews
 import androidx.core.content.res.ResourcesCompat
 import com.jason.trace.MainActivity
 import com.jason.trace.R
+import com.jason.trace.core.BankDetector
 import com.jason.trace.core.Categories
 import com.jason.trace.core.Direction
 import com.jason.trace.core.Money
@@ -522,7 +523,14 @@ object TraceWidgetRenderer {
             c.drawText(ellipsize(tx.merchant.ifBlank { "(unknown)" }, pMerchant, maxNameW), textX, top + 18f, pMerchant)
 
             val pMeta = makePaint(col.textSecondary, 10f, tf, bold = false)
-            val meta = "${tx.category} · ${timeFmt.format(Date(tx.timestampMillis))}"
+            val acctBadge = BankDetector.detectAccountLabel(
+                tx.sourceSender, tx.sourceBody, tx.accountLast4, tx.mode
+            )
+            val meta = listOfNotNull(
+                tx.category,
+                acctBadge,
+                timeFmt.format(Date(tx.timestampMillis))
+            ).joinToString(" · ")
             c.drawText(ellipsize(meta, pMeta, maxNameW), textX, top + 32f, pMeta)
         }
     }
