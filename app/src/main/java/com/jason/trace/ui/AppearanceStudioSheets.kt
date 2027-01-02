@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jason.trace.core.CardShapeStyle
 import com.jason.trace.core.HomeHeaderStyle
@@ -304,64 +305,73 @@ internal fun LayoutAndIconStudioSheet(
                     )
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    AppIconManager.variants.forEach { iconVar ->
-                        val selected = activeIconKey == iconVar.key
-                        Surface(
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (iconVar.key == activeIconKey) {
-                                        scope.launch {
-                                            repository.setMatchAppIcon(false)
-                                            repository.setManualAppIcon(iconVar.key)
-                                        }
-                                    } else {
-                                        pendingIconConfirm = iconVar to false
-                                    }
-                                }
+                    AppIconManager.variants.chunked(4).forEach { rowVariants ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
+                            rowVariants.forEach { iconVar ->
+                                val selected = activeIconKey == iconVar.key
+                                Surface(
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .weight(1f)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xFF1B1B1F)),
-                                    contentAlignment = Alignment.Center
+                                        .clickable {
+                                            if (iconVar.key == activeIconKey) {
+                                                scope.launch {
+                                                    repository.setMatchAppIcon(false)
+                                                    repository.setManualAppIcon(iconVar.key)
+                                                }
+                                            } else {
+                                                pendingIconConfirm = iconVar to false
+                                            }
+                                        }
                                 ) {
-                                    Row(verticalAlignment = Alignment.Bottom) {
-                                        Text(
-                                            "t",
-                                            color = Color(0xFFF4F3EF),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            style = MaterialTheme.typography.headlineSmall
-                                        )
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
                                         Box(
-                                            Modifier
-                                                .padding(bottom = 4.dp, start = 4.dp)
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(iconVar.dotColor)
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(Color(0xFF1B1B1F)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(verticalAlignment = Alignment.Bottom) {
+                                                Text(
+                                                    "t",
+                                                    color = Color(0xFFF4F3EF),
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    style = MaterialTheme.typography.headlineSmall
+                                                )
+                                                Box(
+                                                    Modifier
+                                                        .padding(bottom = 4.dp, start = 4.dp)
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(iconVar.dotColor)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            iconVar.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
-                                Text(
-                                    iconVar.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
                             }
                         }
                     }
@@ -468,12 +478,14 @@ internal fun WidgetStudioSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Widget card look")
-                ExpressiveSegmentedRow(
-                    options = WidgetThemeStyle.entries,
-                    selected = widgetTheme,
-                    label = { it.label },
-                    onSelect = { scope.launch { repository.setWidgetTheme(it.id) } }
-                )
+                WidgetThemeStyle.entries.chunked(2).forEach { rowOptions ->
+                    ExpressiveSegmentedRow(
+                        options = rowOptions,
+                        selected = widgetTheme,
+                        label = { it.label },
+                        onSelect = { scope.launch { repository.setWidgetTheme(it.id) } }
+                    )
+                }
             }
 
             Row(

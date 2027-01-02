@@ -1,6 +1,7 @@
 package com.jason.trace.ui
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -93,6 +94,10 @@ fun OnboardingScreen(
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
     var selectedBudgetPreset by remember { mutableStateOf<Long?>(null) }
+
+    BackHandler(enabled = page > 0) {
+        page -= 1
+    }
     var customBudgetText by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {

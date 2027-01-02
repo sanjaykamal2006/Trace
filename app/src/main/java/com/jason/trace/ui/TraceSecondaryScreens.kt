@@ -333,6 +333,7 @@ internal fun AboutScreen(
     onEnableAutoTracking: () -> Unit,
     onImportSms: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenSplits: () -> Unit = {},
     onOpenRestrictedGuide: (String) -> Unit = {},
     onOpenGuide: () -> Unit = {},
     appLockEnabled: Boolean,
@@ -341,6 +342,7 @@ internal fun AboutScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transactions by repository.transactions.collectAsState(initial = emptyList())
+    val splitShares by repository.splitShares.collectAsState(initial = emptyList())
     val themeMode by repository
         .observeSetting(TraceDatabase.KEY_THEME_MODE)
         .collectAsState(initial = null)
@@ -625,14 +627,21 @@ internal fun AboutScreen(
         }
         val securitySummary =
             "Budget alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
+        val splitBalances = remember(splitShares) {
+            BillSplit.balances(
+                splitShares.map { BillSplit.Share(it.personName, it.amountPaise) },
+                splitShares.map { it.settled }
+            )
+        }
+        val splitOwedTotal = remember(splitBalances) { splitBalances.values.sum() }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, 4),
+                shape = segmentedShape(0, 5),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(0, 4))
+                    .clip(segmentedShape(0, 5))
                     .clickable { showTrackingSheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -672,10 +681,38 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, 4),
+                shape = segmentedShape(1, 5),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(1, 4))
+                    .clip(segmentedShape(1, 5))
+                    .clickable { onOpenSplits() }
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SPLIT,
+                        title = "Split bills",
+                        subtitle = if (splitOwedTotal > 0L) {
+                            "${Money.formatPaise(splitOwedTotal)} owed across ${splitBalances.size} friend${if (splitBalances.size == 1) "" else "s"}"
+                        } else {
+                            "Split shared expenses or settle balances"
+                        },
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 5),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 5))
                     .clickable { showDataSheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -701,10 +738,10 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(2, 4),
+                shape = segmentedShape(3, 5),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(2, 4))
+                    .clip(segmentedShape(3, 5))
                     .clickable { showSecuritySheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -725,10 +762,10 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(3, 4),
+                shape = segmentedShape(4, 5),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(3, 4))
+                    .clip(segmentedShape(4, 5))
                     .clickable { onOpenGuide() }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -806,79 +843,88 @@ internal fun AboutScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     SectionLabel("8 accents + custom color")
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TracePalette.entries.forEach { palette ->
-                            val selected = !dynamicActive && !useCustom && activePalette == palette
-                            val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
-                            Surface(
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        scope.launch {
-                                            repository.setColorPalette(palette.id)
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                                repository.setDynamicColorEnabled(false)
-                                            }
-                                        }
-                                    }
+                    val paletteRows = TracePalette.entries.chunked(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        paletteRows.forEach { rowPalettes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
+                                rowPalettes.forEach { palette ->
+                                    val selected = !dynamicActive && !useCustom && activePalette == palette
+                                    val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
+                                    Surface(
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(16.dp),
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor),
-                                        contentAlignment = Alignment.Center
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    repository.setColorPalette(palette.id)
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                        repository.setDynamicColorEnabled(false)
+                                                    }
+                                                }
+                                            }
                                     ) {
-                                        if (selected) {
-                                            TraceVectorIcon(
-                                                kind = TraceIconKind.CHECK,
-                                                size = 16.dp,
-                                                tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchColor),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    TraceVectorIcon(
+                                                        kind = TraceIconKind.CHECK,
+                                                        size = 16.dp,
+                                                        tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                palette.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
                                             )
                                         }
                                     }
-                                    Text(
-                                        palette.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
                                 }
                             }
                         }
-                        run {
-                            val customSwatch = SeedColorEngine.parseHexColor(customAccentPref)?.let { Color(it) }
-                                ?: MaterialTheme.colorScheme.tertiary
-                            Surface(
-                                color = if (useCustom) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { showCustomAccentSheet = true }
+                        val customSwatch = SeedColorEngine.parseHexColor(customAccentPref)?.let { Color(it) }
+                            ?: MaterialTheme.colorScheme.tertiary
+                        Surface(
+                            color = if (useCustom) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showCustomAccentSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(24.dp)
                                             .clip(CircleShape)
                                             .background(customSwatch),
                                         contentAlignment = Alignment.Center
@@ -890,13 +936,18 @@ internal fun AboutScreen(
                                         )
                                     }
                                     Text(
-                                        "Custom",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        "Custom accent color",
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = if (useCustom) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
+                                        else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
+                                Text(
+                                    if (useCustom) customAccentPref.orEmpty() else "Pick hue",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (useCustom) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -1134,7 +1185,7 @@ internal fun AboutScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(96.dp))
     }
 
     if (showPrivacySheet) {
@@ -2001,6 +2052,8 @@ internal fun SplitsScreen(
     repository: TraceRepository,
     listState: LazyListState,
     showCreateSheet: Boolean,
+    prefill: SplitPrefill? = null,
+    onConsumePrefill: () -> Unit = {},
     onDismissCreateSheet: () -> Unit,
     onOpenCreateSheet: () -> Unit
 ) {
@@ -2017,6 +2070,17 @@ internal fun SplitsScreen(
     var splitCategory by remember { mutableStateOf("Food") }
     var categoryManual by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(prefill) {
+        if (prefill != null) {
+            title = prefill.title
+            totalText = Money.paiseToEditableText(prefill.amountPaise)
+            splitCategory = prefill.category.takeUnless { it == Categories.UNCATEGORISED } ?: "Food"
+            categoryManual = true
+            addAsExpense = false
+            onConsumePrefill()
+        }
+    }
 
     val balances = BillSplit.balances(
         shares.map { BillSplit.Share(it.personName, it.amountPaise) },

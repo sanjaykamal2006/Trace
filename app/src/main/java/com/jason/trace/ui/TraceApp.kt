@@ -15,14 +15,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +103,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -146,6 +155,12 @@ internal sealed interface ImportState {
 }
 
 internal enum class Screen { HOME, SUMMARY, SPLITS, ADD, ABOUT, REVIEW }
+
+internal data class SplitPrefill(
+    val title: String,
+    val amountPaise: Long,
+    val category: String
+)
 
 private fun TransactionEntity.toSnapshot() = TxSnapshot(
     amountPaise = amountPaise,
@@ -217,9 +232,12 @@ fun TraceApp(
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(Screen.HOME) }
+    var screenStack by remember { mutableStateOf(listOf(Screen.HOME)) }
+    val screen = screenStack.last()
+    var navBarVisible by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var reviewPrefill by remember { mutableStateOf<UnparsedSmsEntity?>(null) }
+    var splitPrefill by remember { mutableStateOf<SplitPrefill?>(null) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
     var showOnboardingGuide by remember { mutableStateOf(false) }
     var smsBlockedHint by remember { mutableStateOf(false) }
@@ -250,16 +268,51 @@ fun TraceApp(
         }
     }
 
+    fun selectRootTab(tab: Screen) {
+        navBarVisible = true
+        editing = null
+        reviewPrefill = null
+        splitPrefill = null
+        screenStack = if (tab == Screen.HOME) listOf(Screen.HOME) else listOf(Screen.HOME, tab)
+    }
+
+    fun pushScreen(next: Screen) {
+        navBarVisible = true
+        if (screenStack.lastOrNull() != next) {
+            screenStack = screenStack + next
+        }
+    }
+
+    fun popScreen() {
+        navBarVisible = true
+        val leaving = screenStack.lastOrNull()
+        when (leaving) {
+            Screen.ADD -> {
+                editing = null
+                reviewPrefill = null
+            }
+            Screen.SPLITS -> splitPrefill = null
+            else -> {
+                editing = null
+                reviewPrefill = null
+                splitPrefill = null
+            }
+        }
+        if (screenStack.size > 1) {
+            screenStack = screenStack.dropLast(1)
+        }
+    }
+
     LaunchedEffect(externalRoute, onboardingDone, locked) {
         if (externalRoute != null && onboardingDone == true && locked == false) {
             when (externalRoute) {
                 MainActivity.ROUTE_ADD_EXPENSE -> {
                     editing = null
                     reviewPrefill = null
-                    screen = Screen.ADD
+                    pushScreen(Screen.ADD)
                 }
-                MainActivity.ROUTE_SUMMARY -> screen = Screen.SUMMARY
-                MainActivity.ROUTE_SPLITS -> screen = Screen.SPLITS
+                MainActivity.ROUTE_SUMMARY -> selectRootTab(Screen.SUMMARY)
+                MainActivity.ROUTE_SPLITS -> pushScreen(Screen.SPLITS)
             }
             onConsumeExternalRoute()
         }
@@ -276,13 +329,11 @@ fun TraceApp(
         }
     }
 
-    BackHandler(enabled = showOnboardingGuide || screen != Screen.HOME) {
+    BackHandler(enabled = showOnboardingGuide || screenStack.size > 1) {
         if (showOnboardingGuide) {
             showOnboardingGuide = false
         } else {
-            editing = null
-            reviewPrefill = null
-            screen = Screen.HOME
+            popScreen()
         }
     }
 
@@ -441,7 +492,7 @@ fun TraceApp(
     fun openAdd() {
         editing = null
         reviewPrefill = null
-        screen = Screen.ADD
+        pushScreen(Screen.ADD)
     }
 
     val nowMonthCal = remember { Calendar.getInstance() }
@@ -471,6 +522,15 @@ fun TraceApp(
     }
     var showSplitBuilderSheet by remember { mutableStateOf(false) }
     var summaryExportAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val navScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -8f) navBarVisible = false
+                else if (available.y > 8f) navBarVisible = true
+                return Offset.Zero
+            }
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val done = onboardingDone
@@ -502,12 +562,8 @@ fun TraceApp(
                                 scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ),
                             navigationIcon = {
-                                if (screen == Screen.ADD || screen == Screen.REVIEW) {
-                                    IconButton(onClick = {
-                                        editing = null
-                                        reviewPrefill = null
-                                        screen = Screen.HOME
-                                    }) {
+                                if (screen == Screen.ADD || screen == Screen.REVIEW || screen == Screen.SPLITS) {
+                                    IconButton(onClick = ::popScreen) {
                                         TraceVectorIcon(
                                             kind = if (screen == Screen.ADD) TraceIconKind.CLOSE else TraceIconKind.BACK,
                                             size = 24.dp
@@ -516,20 +572,22 @@ fun TraceApp(
                                 }
                             },
                             title = {
+                                val isDetailScreen = screen == Screen.ADD || screen == Screen.REVIEW || screen == Screen.SPLITS
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         when (screen) {
                                             Screen.ADD -> if (editing == null) "Add expense" else "Edit expense"
                                             Screen.REVIEW -> "Review queue"
+                                            Screen.SPLITS -> "Split a bill"
                                             else -> "Trace"
                                         },
-                                        style = if (screen == Screen.ADD || screen == Screen.REVIEW) {
+                                        style = if (isDetailScreen) {
                                             MaterialTheme.typography.titleLarge
                                         } else {
                                             MaterialTheme.typography.headlineMedium
                                         }
                                     )
-                                    if (screen != Screen.ADD && screen != Screen.REVIEW) {
+                                    if (!isDetailScreen) {
                                         Text(
                                             ".",
                                             style = MaterialTheme.typography.headlineMedium,
@@ -567,8 +625,8 @@ fun TraceApp(
                                         }
                                     }
                                 }
-                                if (screen != Screen.ADD && pendingReview.isNotEmpty() && screen != Screen.REVIEW) {
-                                    IconButton(onClick = { screen = Screen.REVIEW }) {
+                                if (screen == Screen.HOME && pendingReview.isNotEmpty()) {
+                                    IconButton(onClick = { pushScreen(Screen.REVIEW) }) {
                                         BadgedBox(
                                             badge = {
                                                 Badge {
@@ -589,217 +647,164 @@ fun TraceApp(
                                 }
                             }
                         )
-                    },
-                    floatingActionButton = {
-                        when (screen) {
-                            Screen.HOME -> ExtendedFloatingActionButton(
+                    }
+                ) { innerPadding ->
+                    val screenSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                    val screenEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                    val showRootNav = screen == Screen.HOME || screen == Screen.SUMMARY || screen == Screen.ABOUT
+                    val fabBottomOffset by animateDpAsState(
+                        targetValue = if (!showRootNav || !navBarVisible) 16.dp else 88.dp,
+                        label = "fabOffset"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                            .nestedScroll(navScrollConnection)
+                    ) {
+                        AnimatedContent(
+                            targetState = screen,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                (fadeIn(screenEffects) + slideInHorizontally(screenSpatial) { it / 16 })
+                                    .togetherWith(fadeOut(screenEffects) + slideOutHorizontally(screenSpatial) { -it / 16 })
+                            },
+                            label = "screenTransition"
+                        ) { current ->
+                            when (current) {
+                                Screen.HOME -> HomeScreen(
+                                    repository = repository,
+                                    listState = homeListState,
+                                    selectedMonth = homeSelectedMonth,
+                                    showMonthSheet = showHomeMonthSheet,
+                                    onDismissMonthSheet = { showHomeMonthSheet = false },
+                                    onSelectMonth = { homeSelectedMonth = it },
+                                    pendingReviewCount = pendingReview.size,
+                                    autoTrackingEnabled = autoTrackingText == "true",
+                                    onOpenReview = { pushScreen(Screen.REVIEW) },
+                                    onEnableAutoTracking = ::requestSmsPermission,
+                                    onOpenGuide = { showOnboardingGuide = true },
+                                    onAdd = ::openAdd,
+                                    onEdit = { editing = it; reviewPrefill = null; pushScreen(Screen.ADD) }
+                                )
+                                Screen.SUMMARY -> SummaryScreen(
+                                    repository = repository,
+                                    onBindExportAction = { summaryExportAction = it }
+                                )
+                                Screen.SPLITS -> SplitsScreen(
+                                    repository = repository,
+                                    listState = splitsListState,
+                                    showCreateSheet = showSplitBuilderSheet,
+                                    prefill = splitPrefill,
+                                    onConsumePrefill = { splitPrefill = null },
+                                    onDismissCreateSheet = { showSplitBuilderSheet = false },
+                                    onOpenCreateSheet = { showSplitBuilderSheet = true }
+                                )
+                                Screen.ADD -> AddEditScreen(
+                                    repository = repository,
+                                    existing = editing,
+                                    reviewPrefill = reviewPrefill,
+                                    onSaved = reviewPrefill?.let { item ->
+                                        {
+                                            scope.launch { repository.markUnparsedAdded(item.id) }
+                                            reviewPrefill = null
+                                        }
+                                    },
+                                    onDeleted = { deleted ->
+                                        scope.launch {
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = "Deleted ${deleted.merchant}",
+                                                actionLabel = "Undo",
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                repository.addTransaction(deleted)
+                                            } else {
+                                                repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
+                                            }
+                                        }
+                                    },
+                                    onSplitTransaction = { tx ->
+                                        splitPrefill = SplitPrefill(
+                                            title = tx.merchant.takeIf { it.isNotBlank() && it != "(unknown)" } ?: "Shared bill",
+                                            amountPaise = tx.amountPaise,
+                                            category = tx.category
+                                        )
+                                        showSplitBuilderSheet = true
+                                        pushScreen(Screen.SPLITS)
+                                    },
+                                    onDone = ::popScreen
+                                )
+                                Screen.ABOUT -> AboutScreen(
+                                    repository = repository,
+                                    autoTrackingEnabled = autoTrackingText?.toBooleanStrictOrNull(),
+                                    pendingReviewCount = pendingReview.size,
+                                    importState = importState,
+                                    smsBlockedHint = smsBlockedHint,
+                                    onEnableAutoTracking = ::requestSmsPermission,
+                                    onImportSms = runImport,
+                                    onOpenReview = { pushScreen(Screen.REVIEW) },
+                                    onOpenSplits = { pushScreen(Screen.SPLITS) },
+                                    onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
+                                    onOpenGuide = { showOnboardingGuide = true },
+                                    appLockEnabled = appLockEnabled,
+                                    onToggleAppLock = ::toggleAppLock
+                                )
+                                Screen.REVIEW -> ReviewScreen(
+                                    repository = repository,
+                                    onAddManually = { item ->
+                                        editing = null
+                                        reviewPrefill = item
+                                        pushScreen(Screen.ADD)
+                                    },
+                                    onBack = ::popScreen
+                                )
+                            }
+                        }
+
+                        if (screen == Screen.HOME) {
+                            ExtendedFloatingActionButton(
                                 onClick = ::openAdd,
-                                expanded = homeFabExpanded,
+                                expanded = homeFabExpanded && navBarVisible,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                icon = {
-                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
-                                },
-                                text = {
-                                    Text("Add expense", fontWeight = FontWeight.Bold)
-                                }
+                                icon = { TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp) },
+                                text = { Text("Add expense", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 16.dp, bottom = fabBottomOffset)
                             )
-                            Screen.SPLITS -> ExtendedFloatingActionButton(
+                        } else if (screen == Screen.SPLITS) {
+                            ExtendedFloatingActionButton(
                                 onClick = { showSplitBuilderSheet = true },
                                 expanded = splitsFabExpanded,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                icon = {
-                                    TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
-                                },
-                                text = {
-                                    Text("Split a bill", fontWeight = FontWeight.Bold)
-                                }
+                                icon = { TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp) },
+                                text = { Text("Split a bill", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 16.dp, bottom = 16.dp)
                             )
-                            else -> Unit
                         }
-                    },
-                    bottomBar = {
-                        if (screen != Screen.ADD) {
-                            val navColors = ShortNavigationBarItemDefaults.colors(
-                                selectedIndicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            ShortNavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ) {
-                                ShortNavigationBarItem(
-                                    selected = screen == Screen.HOME,
-                                    onClick = { screen = Screen.HOME },
-                                    colors = navColors,
-                                    icon = {
-                                        TraceVectorIcon(
-                                            kind = TraceIconKind.HOME,
-                                            size = 24.dp,
-                                            filled = screen == Screen.HOME
-                                        )
-                                    },
-                                    label = { Text("Home") }
-                                )
-                                ShortNavigationBarItem(
-                                    selected = screen == Screen.SUMMARY,
-                                    onClick = { screen = Screen.SUMMARY },
-                                    colors = navColors,
-                                    icon = {
-                                        TraceVectorIcon(
-                                            kind = TraceIconKind.SUMMARY,
-                                            size = 24.dp,
-                                            filled = screen == Screen.SUMMARY
-                                        )
-                                    },
-                                    label = { Text("Summary") }
-                                )
-                                if (pendingReview.isNotEmpty()) {
-                                    ShortNavigationBarItem(
-                                        selected = screen == Screen.REVIEW,
-                                        onClick = { screen = Screen.REVIEW },
-                                        colors = navColors,
-                                        icon = {
-                                            BadgedBox(
-                                                badge = {
-                                                    Badge { Text(pendingReview.size.toString()) }
-                                                }
-                                            ) {
-                                                TraceVectorIcon(
-                                                    kind = TraceIconKind.REVIEW,
-                                                    size = 24.dp,
-                                                    filled = screen == Screen.REVIEW
-                                                )
-                                            }
-                                        },
-                                        label = { Text("Review") }
-                                    )
-                                }
-                                ShortNavigationBarItem(
-                                    selected = screen == Screen.SPLITS,
-                                    onClick = { screen = Screen.SPLITS },
-                                    colors = navColors,
-                                    icon = {
-                                        TraceVectorIcon(
-                                            kind = TraceIconKind.SPLITS,
-                                            size = 24.dp,
-                                            filled = screen == Screen.SPLITS
-                                        )
-                                    },
-                                    label = { Text("Splits") }
-                                )
-                                ShortNavigationBarItem(
-                                    selected = screen == Screen.ABOUT,
-                                    onClick = { screen = Screen.ABOUT },
-                                    colors = navColors,
-                                    icon = {
-                                        TraceVectorIcon(
-                                            kind = TraceIconKind.PROFILE,
-                                            size = 24.dp,
-                                            filled = screen == Screen.ABOUT
-                                        )
-                                    },
-                                    label = { Text("Profile") }
-                                )
-                            }
-                        }
-                    }
-                ) { innerPadding ->
-                    val screenSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                    val screenEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-                    AnimatedContent(
-                        targetState = screen,
-                        modifier = Modifier.fillMaxSize().padding(innerPadding),
-                        transitionSpec = {
-                            (fadeIn(screenEffects) + slideInHorizontally(screenSpatial) { it / 16 })
-                                .togetherWith(fadeOut(screenEffects) + slideOutHorizontally(screenSpatial) { -it / 16 })
-                        },
-                        label = "screenTransition"
-                    ) { current ->
-                        when (current) {
-                            Screen.HOME -> HomeScreen(
-                                repository = repository,
-                                listState = homeListState,
-                                selectedMonth = homeSelectedMonth,
-                                showMonthSheet = showHomeMonthSheet,
-                                onDismissMonthSheet = { showHomeMonthSheet = false },
-                                onSelectMonth = { homeSelectedMonth = it },
-                                pendingReviewCount = pendingReview.size,
-                                autoTrackingEnabled = autoTrackingText == "true",
-                                onOpenReview = { screen = Screen.REVIEW },
-                                onEnableAutoTracking = ::requestSmsPermission,
-                                onOpenGuide = { showOnboardingGuide = true },
-                                onAdd = ::openAdd,
-                                onEdit = { editing = it; reviewPrefill = null; screen = Screen.ADD }
-                            )
-                            Screen.SUMMARY -> SummaryScreen(
-                                repository = repository,
-                                onBindExportAction = { summaryExportAction = it }
-                            )
-                            Screen.SPLITS -> SplitsScreen(
-                                repository = repository,
-                                listState = splitsListState,
-                                showCreateSheet = showSplitBuilderSheet,
-                                onDismissCreateSheet = { showSplitBuilderSheet = false },
-                                onOpenCreateSheet = { showSplitBuilderSheet = true }
-                            )
-                            Screen.ADD -> AddEditScreen(
-                                repository = repository,
-                                existing = editing,
-                                reviewPrefill = reviewPrefill,
-                                onSaved = reviewPrefill?.let { item ->
-                                    {
-                                        scope.launch { repository.markUnparsedAdded(item.id) }
-                                        reviewPrefill = null
-                                    }
-                                },
-                                onDeleted = { deleted ->
-                                    scope.launch {
-                                        val result = snackbarHostState.showSnackbar(
-                                            message = "Deleted ${deleted.merchant}",
-                                            actionLabel = "Undo",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            repository.addTransaction(deleted)
-                                        } else {
-                                            repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
-                                        }
-                                    }
-                                },
-                                onDone = {
-                                    editing = null
-                                    reviewPrefill = null
-                                    screen = Screen.HOME
-                                }
-                            )
-                            Screen.ABOUT -> AboutScreen(
-                                repository = repository,
-                                autoTrackingEnabled = autoTrackingText?.toBooleanStrictOrNull(),
-                                pendingReviewCount = pendingReview.size,
-                                importState = importState,
-                                smsBlockedHint = smsBlockedHint,
-                                onEnableAutoTracking = ::requestSmsPermission,
-                                onImportSms = runImport,
-                                onOpenReview = { screen = Screen.REVIEW },
-                                onOpenRestrictedGuide = { feature -> restrictedGuideFeature = feature },
-                                onOpenGuide = { showOnboardingGuide = true },
-                                appLockEnabled = appLockEnabled,
-                                onToggleAppLock = ::toggleAppLock
-                            )
-                            Screen.REVIEW -> ReviewScreen(
-                                repository = repository,
-                                onAddManually = { item ->
-                                    editing = null
-                                    reviewPrefill = item
-                                    screen = Screen.ADD
-                                },
-                                onBack = { screen = Screen.HOME }
+
+                        AnimatedVisibility(
+                            visible = showRootNav && navBarVisible,
+                            enter = fadeIn(screenEffects) + slideInVertically(screenSpatial) { it + 48 },
+                            exit = fadeOut(screenEffects) + slideOutVertically(screenSpatial) { it + 48 },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 16.dp)
+                        ) {
+                            FloatingPillNavBar(
+                                current = screen,
+                                onSelect = ::selectRootTab
                             )
                         }
                     }
@@ -821,6 +826,51 @@ fun TraceApp(
                 },
                 onDismiss = { restrictedGuideFeature = null }
             )
+        }
+    }
+}
+
+@Composable
+private fun FloatingPillNavBar(
+    current: Screen,
+    onSelect: (Screen) -> Unit
+) {
+    val tabs = listOf(
+        Triple(Screen.HOME, TraceIconKind.HOME, "Home"),
+        Triple(Screen.SUMMARY, TraceIconKind.SUMMARY, "Summary"),
+        Triple(Screen.ABOUT, TraceIconKind.PROFILE, "Profile")
+    )
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 8.dp,
+        tonalElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { (tab, icon, desc) ->
+                val selected = current == tab
+                Surface(
+                    onClick = { onSelect(tab) },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(width = 56.dp, height = 48.dp)
+                        .semantics { contentDescription = desc }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        TraceVectorIcon(
+                            kind = icon,
+                            size = 24.dp,
+                            filled = selected
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1045,7 +1095,7 @@ private fun HomeScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         item {
@@ -2533,7 +2583,7 @@ private fun SummaryScreen(
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(96.dp))
     }
 
     if (showManageBudgetsSheet) {
@@ -2655,7 +2705,7 @@ private fun CategoryBudgetRow(
             },
             title = "$category budget",
             subtitle = "Set a monthly spending cap for $category (0 to clear).",
-            placeholder = "Budget in ₹ (e.g. 3000)"
+            placeholder = "Category limit in ₹"
         )
     }
 }
@@ -2692,6 +2742,7 @@ private fun AddEditScreen(
     reviewPrefill: UnparsedSmsEntity? = null,
     onSaved: (() -> Unit)? = null,
     onDeleted: ((TransactionEntity) -> Unit)? = null,
+    onSplitTransaction: ((TransactionEntity) -> Unit)? = null,
     onDone: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -3266,6 +3317,16 @@ private fun AddEditScreen(
         }
 
         if (existing != null) {
+            if (onSplitTransaction != null) {
+                ExpressiveTonalPillButton(
+                    onClick = { onSplitTransaction(existing) },
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    TraceVectorIcon(kind = TraceIconKind.SPLIT, size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Split this bill with friends")
+                }
+            }
             ExpressiveDangerTonalButton(
                 onClick = { confirmDelete = true },
                 modifier = Modifier.fillMaxWidth().height(48.dp)
