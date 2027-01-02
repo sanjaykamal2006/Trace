@@ -148,7 +148,7 @@
 
         <receiver
             android:name=".widget.TraceWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_pulse_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -160,7 +160,7 @@
 
         <receiver
             android:name=".widget.TraceActivityWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_activity_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -172,7 +172,7 @@
 
         <receiver
             android:name=".widget.TraceInsightsWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_insights_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -184,7 +184,7 @@
 
         <receiver
             android:name=".widget.TraceCookieWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_cookie_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

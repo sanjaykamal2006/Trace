@@ -15,6 +15,7 @@
 -keep class com.jason.trace.core.** { *; }
 -keep class com.jason.trace.email.** { *; }
 -keep class com.jason.trace.backup.** { *; }
+-keep class com.jason.trace.widget.** { *; }
 
 # Suppress optional JNI / sun.misc warnings in SQLCipher AAR
 -dontwarn net.sqlcipher.**

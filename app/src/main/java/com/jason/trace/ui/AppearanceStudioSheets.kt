@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.jason.trace.core.CardShapeStyle
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
+import com.jason.trace.core.NavBarStyle
 import com.jason.trace.core.SeedColorEngine
 import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.WidgetThemeStyle
@@ -272,6 +273,38 @@ internal fun LayoutAndIconStudioSheet(
                     label = { it.label },
                     onSelect = { scope.launch { repository.setShapeStyle(it.id) } }
                 )
+            }
+
+            val navConfig = LocalTraceLayout.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Bottom navigation pill")
+                ExpressiveSegmentedRow(
+                    options = NavBarStyle.entries,
+                    selected = navConfig.navBarStyle,
+                    label = { it.label },
+                    onSelect = { scope.launch { repository.setNavBarStyle(it.id) } }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Hide navigation pill on scroll",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Fades out while scrolling down and returns when you scroll up",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PixelSwitch(
+                        checked = navConfig.navAutoHide,
+                        onCheckedChange = { scope.launch { repository.setNavAutoHide(it) } }
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

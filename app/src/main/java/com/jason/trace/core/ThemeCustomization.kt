@@ -52,6 +52,17 @@ enum class CardShapeStyle(val id: String, val label: String, val outerRadiusDp: 
     }
 }
 
+enum class NavBarStyle(val id: String, val label: String) {
+    COMPACT("compact", "Compact"),
+    ROOMY("roomy", "Roomy"),
+    LABELED("labeled", "Wide + labels");
+
+    companion object {
+        fun fromId(id: String?): NavBarStyle =
+            entries.firstOrNull { it.id == id } ?: ROOMY
+    }
+}
+
 enum class WidgetThemeStyle(val id: String, val label: String) {
     MATCH_APP("match", "Match app"),
     OLED("oled", "Obsidian OLED"),
@@ -67,7 +78,9 @@ enum class WidgetThemeStyle(val id: String, val label: String) {
 data class TraceLayoutConfig(
     val headerStyle: HomeHeaderStyle = HomeHeaderStyle.GAUGE,
     val listDensity: ListDensity = ListDensity.COZY,
-    val shapeStyle: CardShapeStyle = CardShapeStyle.PIXEL
+    val shapeStyle: CardShapeStyle = CardShapeStyle.PIXEL,
+    val navBarStyle: NavBarStyle = NavBarStyle.ROOMY,
+    val navAutoHide: Boolean = true
 )
 
 data class TonalSchemeArgb(

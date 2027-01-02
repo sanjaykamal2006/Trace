@@ -131,6 +131,7 @@ import com.jason.trace.core.ListDensity
 import com.jason.trace.core.Money
 import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
+import com.jason.trace.core.NavBarStyle
 import com.jason.trace.core.NotificationParser
 import com.jason.trace.core.SmsParser
 import com.jason.trace.core.TransactionFilter
@@ -651,9 +652,15 @@ fun TraceApp(
                 ) { innerPadding ->
                     val screenSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                     val screenEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                    val layoutCfg = LocalTraceLayout.current
+                    val effectiveNavVisible = !layoutCfg.navAutoHide || navBarVisible
                     val showRootNav = screen == Screen.HOME || screen == Screen.SUMMARY || screen == Screen.ABOUT
                     val fabBottomOffset by animateDpAsState(
-                        targetValue = if (!showRootNav || !navBarVisible) 16.dp else 88.dp,
+                        targetValue = when {
+                            !showRootNav || !effectiveNavVisible -> 16.dp
+                            layoutCfg.navBarStyle == NavBarStyle.COMPACT -> 88.dp
+                            else -> 104.dp
+                        },
                         label = "fabOffset"
                     )
 
@@ -766,7 +773,7 @@ fun TraceApp(
                         if (screen == Screen.HOME) {
                             ExtendedFloatingActionButton(
                                 onClick = ::openAdd,
-                                expanded = homeFabExpanded && navBarVisible,
+                                expanded = homeFabExpanded && effectiveNavVisible,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -794,7 +801,7 @@ fun TraceApp(
                         }
 
                         AnimatedVisibility(
-                            visible = showRootNav && navBarVisible,
+                            visible = showRootNav && effectiveNavVisible,
                             enter = fadeIn(screenEffects) + slideInVertically(screenSpatial) { it + 48 },
                             exit = fadeOut(screenEffects) + slideOutVertically(screenSpatial) { it + 48 },
                             modifier = Modifier
@@ -804,6 +811,7 @@ fun TraceApp(
                         ) {
                             FloatingPillNavBar(
                                 current = screen,
+                                style = layoutCfg.navBarStyle,
                                 onSelect = ::selectRootTab
                             )
                         }
@@ -833,6 +841,7 @@ fun TraceApp(
 @Composable
 private fun FloatingPillNavBar(
     current: Screen,
+    style: NavBarStyle,
     onSelect: (Screen) -> Unit
 ) {
     val tabs = listOf(
@@ -840,6 +849,17 @@ private fun FloatingPillNavBar(
         Triple(Screen.SUMMARY, TraceIconKind.SUMMARY, "Summary"),
         Triple(Screen.ABOUT, TraceIconKind.PROFILE, "Profile")
     )
+    val tabWidth = when (style) {
+        NavBarStyle.COMPACT -> 56.dp
+        NavBarStyle.ROOMY -> 72.dp
+        NavBarStyle.LABELED -> 88.dp
+    }
+    val tabHeight = when (style) {
+        NavBarStyle.COMPACT -> 48.dp
+        NavBarStyle.ROOMY, NavBarStyle.LABELED -> 56.dp
+    }
+    val showLabels = style == NavBarStyle.LABELED
+
     Surface(
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -859,15 +879,35 @@ private fun FloatingPillNavBar(
                     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .size(width = 56.dp, height = 48.dp)
+                        .size(width = tabWidth, height = tabHeight)
                         .semantics { contentDescription = desc }
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        TraceVectorIcon(
-                            kind = icon,
-                            size = 24.dp,
-                            filled = selected
-                        )
+                    if (showLabels) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            TraceVectorIcon(
+                                kind = icon,
+                                size = 24.dp,
+                                filled = selected
+                            )
+                            Text(
+                                desc,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else {
+                        Box(contentAlignment = Alignment.Center) {
+                            TraceVectorIcon(
+                                kind = icon,
+                                size = 24.dp,
+                                filled = selected
+                            )
+                        }
                     }
                 }
             }

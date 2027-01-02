@@ -365,7 +365,7 @@ object TraceWidgetRenderer {
         val targetScale = 1.9f
         var pxW = (safeW * targetScale).toInt().coerceAtLeast(180)
         var pxH = (safeH * targetScale).toInt().coerceAtLeast(96)
-        val maxPixels = 240_000.0
+        val maxPixels = 160_000.0
         val total = pxW.toDouble() * pxH.toDouble()
         if (total > maxPixels) {
             val down = sqrt(maxPixels / total)

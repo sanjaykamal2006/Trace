@@ -353,6 +353,8 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_HOME_HEADER_STYLE = "home_header_style" // gauge | compact | balance
         const val KEY_LIST_DENSITY = "list_density" // cozy | dense
         const val KEY_SHAPE_STYLE = "shape_style" // pixel | crisp
+        const val KEY_NAV_BAR_STYLE = "nav_bar_style" // compact | roomy | labeled
+        const val KEY_NAV_AUTO_HIDE = "nav_auto_hide" // true | false
         const val KEY_MATCH_APP_ICON = "match_app_icon" // true | false
         const val KEY_MANUAL_APP_ICON = "manual_app_icon" // lime..slate
         const val KEY_WIDGET_THEME = "widget_theme" // match | oled | light | accent
@@ -605,6 +607,12 @@ class TraceRepository(
 
     suspend fun setShapeStyle(shapeId: String) =
         putSetting(TraceDatabase.KEY_SHAPE_STYLE, shapeId)
+
+    suspend fun setNavBarStyle(styleId: String) =
+        putSetting(TraceDatabase.KEY_NAV_BAR_STYLE, styleId)
+
+    suspend fun setNavAutoHide(autoHide: Boolean) =
+        putSetting(TraceDatabase.KEY_NAV_AUTO_HIDE, autoHide.toString())
 
     suspend fun setMatchAppIcon(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_MATCH_APP_ICON, enabled.toString())

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.jason.trace.core.CardShapeStyle
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
+import com.jason.trace.core.NavBarStyle
 import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.TraceLayoutConfig
 import com.jason.trace.data.TraceDatabase
@@ -57,6 +58,12 @@ class MainActivity : ComponentActivity() {
             val shapeStylePref by repository
                 .observeSetting(TraceDatabase.KEY_SHAPE_STYLE)
                 .collectAsState(initial = null)
+            val navBarStylePref by repository
+                .observeSetting(TraceDatabase.KEY_NAV_BAR_STYLE)
+                .collectAsState(initial = null)
+            val navAutoHidePref by repository
+                .observeSetting(TraceDatabase.KEY_NAV_AUTO_HIDE)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
@@ -73,7 +80,9 @@ class MainActivity : ComponentActivity() {
             val layoutConfig = TraceLayoutConfig(
                 headerStyle = HomeHeaderStyle.fromId(headerStylePref),
                 listDensity = ListDensity.fromId(densityPref),
-                shapeStyle = CardShapeStyle.fromId(shapeStylePref)
+                shapeStyle = CardShapeStyle.fromId(shapeStylePref),
+                navBarStyle = NavBarStyle.fromId(navBarStylePref),
+                navAutoHide = navAutoHidePref != "false"
             )
             SideEffect {
                 if (appLock == "true") {
