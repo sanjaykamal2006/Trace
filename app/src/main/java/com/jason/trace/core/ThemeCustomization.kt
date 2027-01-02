@@ -76,13 +76,16 @@ enum class WidgetThemeStyle(val id: String, val label: String) {
 }
 
 enum class DisplayScaleMode(val id: String, val label: String, val subtitle: String) {
-    BALANCED("balanced", "Balanced", "Fits cleanly on any phone even with large system fonts"),
-    COMPACT("compact", "Compact", "Tighter scale so more rows fit on screen"),
-    SYSTEM("system", "Phone default", "Follows your phone's raw Display & Font size settings");
+    TINY("tiny", "Tiny", "Smallest UI & labels — fits maximum rows on screen"),
+    SMALL("small", "Small", "Compact layout with crisp small labels"),
+    COMPACT("compact", "Compact (Max)", "Highest zoom level — never scales larger than this even on big-font phones");
 
     companion object {
-        fun fromId(id: String?): DisplayScaleMode =
-            entries.firstOrNull { it.id == id } ?: BALANCED
+        fun fromId(id: String?): DisplayScaleMode = when (id) {
+            "tiny" -> TINY
+            "small" -> SMALL
+            else -> COMPACT
+        }
     }
 }
 
@@ -92,10 +95,9 @@ data class ResponsiveScaleSpec(
 )
 
 /**
- * Normalizes extreme Android Display Size zoom (< 384dp viewport width)
- * and oversized Accessibility fontScale (> 1.05x) in BALANCED mode so cards,
- * swatches, and chips stay aligned on any device without excessive scrolling,
- * while leaving standard ~390–430dp / 1.0x phones 100% untouched.
+ * Enforces an upper zoom ceiling at COMPACT so oversized system Display/Font
+ * settings never blow up cards or wrap chips, while honoring small user fonts
+ * (down to 0.70x) and letting SMALL / TINY shrink even further.
  */
 fun computeResponsiveScale(
     screenWidthDp: Float,
@@ -104,26 +106,32 @@ fun computeResponsiveScale(
     mode: DisplayScaleMode
 ): ResponsiveScaleSpec {
     if (systemDensity <= 0f || systemFontScale <= 0f) {
-        return ResponsiveScaleSpec(systemDensity.coerceAtLeast(1f), systemFontScale.coerceIn(0.85f, 1.15f))
+        return ResponsiveScaleSpec(systemDensity.coerceAtLeast(1f), systemFontScale.coerceIn(0.75f, 1.0f))
     }
+    val userFont = systemFontScale.coerceAtLeast(0.70f)
     return when (mode) {
-        DisplayScaleMode.SYSTEM -> ResponsiveScaleSpec(systemDensity, systemFontScale)
-        DisplayScaleMode.COMPACT -> {
-            val widthFactor = if (screenWidthDp < 400f) {
-                (screenWidthDp / 400f).coerceIn(0.82f, 0.96f)
-            } else 0.95f
-            val clampedFont = systemFontScale.coerceIn(0.88f, 1.04f)
-            ResponsiveScaleSpec(systemDensity * widthFactor, clampedFont)
+        DisplayScaleMode.TINY -> {
+            val widthFactor = (screenWidthDp / 440f).coerceIn(0.76f, 0.86f)
+            ResponsiveScaleSpec(
+                density = systemDensity * widthFactor,
+                fontScale = minOf(userFont, 0.90f)
+            )
         }
-        DisplayScaleMode.BALANCED -> {
-            val widthFactor = if (screenWidthDp < 384f) {
-                (screenWidthDp / 384f).coerceIn(0.84f, 1.0f)
-            } else 1.0f
-            val compressedFont = when {
-                systemFontScale <= 1.05f -> systemFontScale.coerceAtLeast(0.92f)
-                else -> (1.0f + (systemFontScale - 1.0f) * 0.28f).coerceIn(1.0f, 1.12f)
-            }
-            ResponsiveScaleSpec(systemDensity * widthFactor, compressedFont)
+        DisplayScaleMode.SMALL -> {
+            val widthFactor = (screenWidthDp / 412f).coerceIn(0.82f, 0.92f)
+            ResponsiveScaleSpec(
+                density = systemDensity * widthFactor,
+                fontScale = minOf(userFont, 0.96f)
+            )
+        }
+        DisplayScaleMode.COMPACT -> {
+            val widthFactor = if (screenWidthDp < 392f) {
+                (screenWidthDp / 392f).coerceIn(0.82f, 0.96f)
+            } else 0.95f
+            ResponsiveScaleSpec(
+                density = systemDensity * widthFactor,
+                fontScale = minOf(userFont, 1.00f)
+            )
         }
     }
 }
@@ -136,7 +144,7 @@ data class TraceLayoutConfig(
     val navAutoHide: Boolean = true,
     val swipeTabsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val displayScaleMode: DisplayScaleMode = DisplayScaleMode.BALANCED
+    val displayScaleMode: DisplayScaleMode = DisplayScaleMode.COMPACT
 )
 
 data class TonalSchemeArgb(

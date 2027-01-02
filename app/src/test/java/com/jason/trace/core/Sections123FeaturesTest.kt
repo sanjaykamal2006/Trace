@@ -171,21 +171,22 @@ class Sections123FeaturesTest {
     }
 
     @Test
-    fun `computeResponsiveScale preserves standard phone and prevents zoom blowout on large fonts`() {
-        // Normal phone (412dp wide, 3.0 density, 1.0x font scale): untouched 1:1
-        val normal = computeResponsiveScale(412f, 3.0f, 1.0f, DisplayScaleMode.BALANCED)
-        assertEquals(3.0f, normal.density, 0.001f)
-        assertEquals(1.0f, normal.fontScale, 0.001f)
+    fun `computeResponsiveScale caps max zoom at Compact while preserving small user fonts and allowing Tiny`() {
+        // Small-font user (412dp wide, 3.0 density, 0.85x font scale): never inflated!
+        val smallUser = computeResponsiveScale(412f, 3.0f, 0.85f, DisplayScaleMode.COMPACT)
+        assertTrue(smallUser.density <= 3.0f)
+        assertEquals(0.85f, smallUser.fontScale, 0.001f)
 
         // Zoomed parent phone (320dp wide, 3.5 density, 1.6x font scale):
-        // normalizes width toward 384dp and caps font scale cleanly to <= 1.12x
-        val zoomed = computeResponsiveScale(320f, 3.5f, 1.6f, DisplayScaleMode.BALANCED)
+        // Compact is the maximum zoom ceiling -> density scaled down & font capped at 1.00f
+        val zoomed = computeResponsiveScale(320f, 3.5f, 1.6f, DisplayScaleMode.COMPACT)
         assertTrue(zoomed.density < 3.5f)
-        assertTrue(zoomed.fontScale in 1.05f..1.12f)
+        assertEquals(1.00f, zoomed.fontScale, 0.001f)
 
-        // Phone default mode respects raw system values
-        val raw = computeResponsiveScale(320f, 3.5f, 1.6f, DisplayScaleMode.SYSTEM)
-        assertEquals(3.5f, raw.density, 0.001f)
-        assertEquals(1.6f, raw.fontScale, 0.001f)
+        // Tiny & Small modes make everything progressively smaller
+        val smallMode = computeResponsiveScale(412f, 3.0f, 1.0f, DisplayScaleMode.SMALL)
+        val tinyMode = computeResponsiveScale(412f, 3.0f, 1.0f, DisplayScaleMode.TINY)
+        assertTrue(tinyMode.density < smallMode.density && smallMode.density < smallUser.density)
+        assertTrue(tinyMode.fontScale <= 0.90f && smallMode.fontScale <= 0.96f)
     }
 }

@@ -280,7 +280,7 @@ internal fun LayoutAndIconStudioSheet(
 
             val navConfig = LocalTraceLayout.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Display & font scale")
+                SectionLabel("Zoom & font size")
                 ExpressiveSegmentedRow(
                     options = DisplayScaleMode.entries,
                     selected = navConfig.displayScaleMode,

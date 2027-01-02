@@ -577,98 +577,98 @@ val TraceFontFamily = FontFamily(
 private val TraceTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 42.sp,
-        lineHeight = 48.sp,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 30.sp,
-        lineHeight = 37.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.2).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 25.sp,
-        lineHeight = 32.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.1).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Medium
     ),
     titleLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 17.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum"
     ),
     titleSmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold
     ),
     bodyLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = 0.1.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = 0.1.sp,
         fontFeatureSettings = "tnum"
     ),
     bodySmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum"
     ),
     labelLarge = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelSmall = TextStyle(
         fontFamily = TraceFontFamily,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.SemiBold
     )
 )
