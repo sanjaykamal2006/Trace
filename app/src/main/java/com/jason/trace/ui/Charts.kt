@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jason.trace.core.CategorySpend
+import com.jason.trace.core.Insights
 import com.jason.trace.core.Money
 import java.util.Calendar
 
@@ -446,6 +449,108 @@ fun BudgetGauge(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun MultiMonthTrendCard(
+    points: List<Insights.MonthTrendPoint>,
+    selectedRangeMonths: Int,
+    onSelectRange: (Int) -> Unit
+) {
+    if (points.isEmpty()) return
+    val maxVal = points.maxOf { maxOf(it.spentPaise, 1L) }.coerceAtLeast(1L)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionLabel("Multi-month trend")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(3 to "3M", 6 to "6M", 12 to "1Y").forEach { (months, label) ->
+                        val selected = selectedRangeMonths == months
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectRange(months) },
+                            label = {
+                                Text(
+                                    label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            border = null
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(96.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                points.forEachIndexed { idx, pt ->
+                    val frac = (pt.spentPaise.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                    val animatedFrac by animateFloatAsState(
+                        targetValue = frac,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "trendBar_$idx"
+                    )
+                    val isLatest = idx == points.lastIndex
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (pt.spentPaise <= 0L) 4.dp else (8 + animatedFrac * 64).dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 8.dp, topEnd = 8.dp,
+                                        bottomStart = 4.dp, bottomEnd = 4.dp
+                                    )
+                                )
+                                .background(
+                                    when {
+                                        pt.spentPaise <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+                                        isLatest -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                    }
+                                )
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (selectedRangeMonths == 12 && idx % 2 == 1) "" else pt.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isLatest) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isLatest) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
     }
 }

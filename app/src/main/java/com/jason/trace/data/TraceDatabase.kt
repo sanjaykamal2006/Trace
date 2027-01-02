@@ -25,6 +25,8 @@ import com.jason.trace.core.DedupeCandidate
 import com.jason.trace.core.DedupeDecision
 import com.jason.trace.core.Direction
 import com.jason.trace.core.MerchantMemory
+import com.jason.trace.core.MerchantRule
+import com.jason.trace.core.MerchantRuleCodec
 import com.jason.trace.core.NotificationParser
 import com.jason.trace.core.ParsedSms
 import com.jason.trace.core.SmsIngest
@@ -357,6 +359,7 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_NAV_AUTO_HIDE = "nav_auto_hide" // true | false
         const val KEY_SWIPE_TABS_ENABLED = "swipe_tabs_enabled" // true | false
         const val KEY_HAPTICS_ENABLED = "haptics_enabled" // true | false
+        const val KEY_DISPLAY_SCALE_MODE = "display_scale_mode" // balanced | compact | system
         const val KEY_MATCH_APP_ICON = "match_app_icon" // true | false
         const val KEY_MANUAL_APP_ICON = "manual_app_icon" // lime..slate
         const val KEY_WIDGET_THEME = "widget_theme" // match | oled | light | accent
@@ -369,6 +372,13 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
         const val KEY_LAST_AUTO_BACKUP_AT = "last_auto_backup_at"
         const val KEY_LAST_EMAIL_SYNC_AT = "last_email_sync_at"
+        const val KEY_MERCHANT_RULES = "merchant_rules"
+        const val KEY_DISMISSED_RECURRING = "dismissed_recurring"
+        const val KEY_EXCLUDE_ATM_SPEND = "exclude_atm_spend"
+        const val KEY_USER_UPI_ID = "user_upi_id"
+        const val KEY_BACKUP_FOLDER_URI = "backup_folder_uri"
+        const val KEY_BACKUP_CADENCE = "backup_cadence"
+        const val KEY_LAST_FOLDER_BACKUP_AT = "last_folder_backup_at"
 
         /** Slice 1 -> 2: only adds the unparsed_sms review-queue table. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -622,6 +632,9 @@ class TraceRepository(
     suspend fun setHapticsEnabled(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_HAPTICS_ENABLED, enabled.toString())
 
+    suspend fun setDisplayScaleMode(modeId: String) =
+        putSetting(TraceDatabase.KEY_DISPLAY_SCALE_MODE, modeId)
+
     suspend fun setMatchAppIcon(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_MATCH_APP_ICON, enabled.toString())
 
@@ -708,6 +721,97 @@ class TraceRepository(
 
     suspend fun setAutoBackupEnabled(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_AUTO_BACKUP_ENABLED, enabled.toString())
+
+    suspend fun getBackupFolderUriOnce(): String? =
+        dao.getSetting(TraceDatabase.KEY_BACKUP_FOLDER_URI)?.ifBlank { null }
+
+    suspend fun setBackupFolderUri(uri: String?) =
+        putSetting(TraceDatabase.KEY_BACKUP_FOLDER_URI, uri?.trim().orEmpty())
+
+    suspend fun getBackupCadenceOnce(): String =
+        dao.getSetting(TraceDatabase.KEY_BACKUP_CADENCE)?.ifBlank { null } ?: "daily"
+
+    suspend fun setBackupCadence(cadence: String) =
+        putSetting(TraceDatabase.KEY_BACKUP_CADENCE, cadence)
+
+    suspend fun markFolderBackupDone() =
+        putSetting(
+            TraceDatabase.KEY_LAST_FOLDER_BACKUP_AT,
+            System.currentTimeMillis().toString()
+        )
+
+    suspend fun lastFolderBackupAt(): Long? =
+        dao.getSetting(TraceDatabase.KEY_LAST_FOLDER_BACKUP_AT)?.toLongOrNull()
+
+    suspend fun setExcludeAtmFromSpend(enabled: Boolean) {
+        putSetting(TraceDatabase.KEY_EXCLUDE_ATM_SPEND, enabled.toString())
+        notifyWidget()
+    }
+
+    suspend fun setUserUpiId(upiId: String) =
+        putSetting(TraceDatabase.KEY_USER_UPI_ID, upiId.trim())
+
+    suspend fun getMerchantRulesOnce(): List<MerchantRule> =
+        MerchantRuleCodec.decode(dao.getSetting(TraceDatabase.KEY_MERCHANT_RULES))
+
+    suspend fun saveMerchantRules(rules: List<MerchantRule>) {
+        putSetting(TraceDatabase.KEY_MERCHANT_RULES, MerchantRuleCodec.encode(rules))
+    }
+
+    suspend fun upsertMerchantRule(rule: MerchantRule, applyToHistory: Boolean = false) {
+        val current = getMerchantRulesOnce().toMutableList()
+        val key = MerchantMemory.normalisePattern(rule.pattern)
+        if (key.isEmpty()) return
+        val idx = current.indexOfFirst { MerchantMemory.normalisePattern(it.pattern) == key }
+        if (idx >= 0) current[idx] = rule else current.add(0, rule)
+        saveMerchantRules(current)
+        if (!rule.category.isNullOrBlank()) {
+            putSetting(MerchantMemory.keyFor(rule.alias ?: rule.pattern), rule.category)
+        }
+        if (applyToHistory) applyMerchantRuleToHistory(rule)
+    }
+
+    suspend fun deleteMerchantRule(pattern: String) {
+        val key = MerchantMemory.normalisePattern(pattern)
+        val filtered = getMerchantRulesOnce().filterNot {
+            MerchantMemory.normalisePattern(it.pattern) == key
+        }
+        saveMerchantRules(filtered)
+    }
+
+    suspend fun applyMerchantRuleToHistory(rule: MerchantRule): Int {
+        var updated = 0
+        dao.getVisibleTransactionsSince(0).forEach { tx ->
+            if (MerchantMemory.matchRule(listOf(rule), tx.merchant, tx.sourceBody) != null) {
+                val nextMerchant = rule.alias?.ifBlank { null } ?: tx.merchant
+                val nextCat = rule.category?.ifBlank { null } ?: tx.category
+                val nextDir = rule.direction?.name ?: tx.direction
+                if (nextMerchant != tx.merchant || nextCat != tx.category || nextDir != tx.direction) {
+                    dao.updateTransaction(
+                        tx.copy(
+                            merchant = nextMerchant,
+                            category = nextCat,
+                            direction = nextDir
+                        )
+                    )
+                    updated++
+                }
+            }
+        }
+        if (updated > 0) notifyWidget()
+        return updated
+    }
+
+    suspend fun getDismissedRecurringOnce(): Set<String> =
+        dao.getSetting(TraceDatabase.KEY_DISMISSED_RECURRING)
+            ?.split("\u001E")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+    suspend fun setRecurringDismissed(merchant: String, dismissed: Boolean) {
+        val key = merchant.trim().lowercase()
+        val next = getDismissedRecurringOnce().toMutableSet()
+        if (dismissed) next += key else next -= key
+        putSetting(TraceDatabase.KEY_DISMISSED_RECURRING, next.joinToString("\u001E"))
+    }
 
     suspend fun getImapAccounts(): List<com.jason.trace.core.ImapAccount> =
         com.jason.trace.core.ImapConfigCodec.decode(
@@ -1310,18 +1414,24 @@ class TraceRepository(
                 }
             }
         }
-        val cleanMerchant = parsed.merchant?.takeUnless { SmsParser.looksLikeOpaqueId(it) }
+        val rawCleanMerchant = parsed.merchant?.takeUnless { SmsParser.looksLikeOpaqueId(it) }
+        val rules = getMerchantRulesOnce()
+        val matchedRule = MerchantMemory.matchRule(rules, rawCleanMerchant, sourceBody)
+        val cleanMerchant = matchedRule?.alias?.ifBlank { null } ?: rawCleanMerchant
+        val resolvedDirection = matchedRule?.direction ?: parsed.direction
+        val resolvedCategory = categoryOverride ?: matchedRule?.category?.ifBlank { null }
+            ?: categoriseWithMemory(cleanMerchant).let {
+                if (it == "Uncategorised")
+                    com.jason.trace.core.Categories
+                        .categoriseFromText(cleanMerchant, sourceBody)
+                else it
+            }
         val id = dao.insertTransaction(
             TransactionEntity(
                 amountPaise = parsed.amountPaise,
                 merchant = cleanMerchant ?: "(unknown)",
-                category = categoryOverride ?: categoriseWithMemory(cleanMerchant).let {
-                    if (it == "Uncategorised")
-                        com.jason.trace.core.Categories
-                            .categoriseFromText(cleanMerchant, sourceBody)
-                    else it
-                },
-                direction = parsed.direction.name,
+                category = resolvedCategory,
+                direction = resolvedDirection.name,
                 timestampMillis = timestampMillis,
                 note = note,
                 source = source,
@@ -1584,7 +1694,8 @@ class TraceRepository(
                 com.jason.trace.email.EmailSyncWorker.scheduleOrCancel(ctx, hasImap)
                 com.jason.trace.backup.AutoBackupWorker.scheduleOrCancel(
                     ctx,
-                    settingsMap[TraceDatabase.KEY_AUTO_BACKUP_ENABLED] == "true"
+                    settingsMap[TraceDatabase.KEY_AUTO_BACKUP_ENABLED] == "true",
+                    cadence = settingsMap[TraceDatabase.KEY_BACKUP_CADENCE] ?: "daily"
                 )
             }
         }

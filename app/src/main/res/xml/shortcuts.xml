@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_lime"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jason.trace"
+            android:targetClass="com.jason.trace.MainActivity">
+            <extra
+                android:name="extra_open_route"
+                android:value="add_expense" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan_receipt"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_lime"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jason.trace"
+            android:targetClass="com.jason.trace.MainActivity">
+            <extra
+                android:name="extra_open_route"
+                android:value="scan_receipt" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="split_bill"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_lime"
+        android:shortcutShortLabel="@string/shortcut_split_short"
+        android:shortcutLongLabel="@string/shortcut_split_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jason.trace"
+            android:targetClass="com.jason.trace.MainActivity">
+            <extra
+                android:name="extra_open_route"
+                android:value="splits" />
+        </intent>
+    </shortcut>
+</shortcuts>

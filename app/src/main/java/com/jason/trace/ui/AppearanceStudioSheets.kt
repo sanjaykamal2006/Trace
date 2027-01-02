@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jason.trace.core.CardShapeStyle
+import com.jason.trace.core.DisplayScaleMode
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
 import com.jason.trace.core.NavBarStyle
@@ -278,6 +279,21 @@ internal fun LayoutAndIconStudioSheet(
             }
 
             val navConfig = LocalTraceLayout.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Display & font scale")
+                ExpressiveSegmentedRow(
+                    options = DisplayScaleMode.entries,
+                    selected = navConfig.displayScaleMode,
+                    label = { it.label },
+                    onSelect = { scope.launch { repository.setDisplayScaleMode(it.id) } }
+                )
+                Text(
+                    navConfig.displayScaleMode.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Bottom navigation pill")
                 ExpressiveSegmentedRow(

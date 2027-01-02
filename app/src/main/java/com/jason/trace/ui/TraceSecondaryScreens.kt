@@ -93,6 +93,8 @@ import com.jason.trace.core.CardShapeStyle
 import com.jason.trace.core.Categories
 import com.jason.trace.core.CsvExport
 import com.jason.trace.core.CsvImport
+import com.jason.trace.core.MerchantRule
+import com.jason.trace.core.MerchantRuleCodec
 import com.jason.trace.core.Direction
 import com.jason.trace.core.EmailPresets
 import com.jason.trace.core.HomeHeaderStyle
@@ -406,8 +408,43 @@ internal fun AboutScreen(
     var showCustomAccentSheet by remember { mutableStateOf(false) }
     var showLayoutStudioSheet by remember { mutableStateOf(false) }
     var showWidgetStudioSheet by remember { mutableStateOf(false) }
+    var showMerchantRulesSheet by remember { mutableStateOf(false) }
     var emailSyncBusy by remember { mutableStateOf(false) }
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
+
+    val customCategories by repository.customCategories.collectAsState(initial = emptyList())
+    val merchantRulesRaw by repository.observeSetting(TraceDatabase.KEY_MERCHANT_RULES)
+        .collectAsState(initial = null)
+    var merchantRules by remember(merchantRulesRaw) {
+        mutableStateOf(MerchantRuleCodec.decode(merchantRulesRaw))
+    }
+    val backupFolderUriPref by repository.observeSetting(TraceDatabase.KEY_BACKUP_FOLDER_URI)
+        .collectAsState(initial = null)
+    val backupCadencePref by repository.observeSetting(TraceDatabase.KEY_BACKUP_CADENCE)
+        .collectAsState(initial = null)
+    val backupCadence = backupCadencePref?.ifBlank { null } ?: "daily"
+    var lastFolderBackupAt by remember { mutableStateOf<Long?>(null) }
+
+    val backupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+        }
+        scope.launch {
+            repository.setBackupFolderUri(treeUri.toString())
+            repository.setAutoBackupEnabled(true)
+            autoBackupOn = true
+            AutoBackupWorker.scheduleOrCancel(context, true, cadence = backupCadence, replaceExisting = true)
+            withContext(Dispatchers.IO) { AutoBackupWorker.runNow(context, repository) }
+            lastAutoBackupAt = System.currentTimeMillis()
+            lastFolderBackupAt = System.currentTimeMillis()
+            hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
+            Toast.makeText(context, "Backup folder connected & encrypted snapshot saved", Toast.LENGTH_LONG).show()
+        }
+    }
 
     suspend fun reloadSettings() {
         alertsOn = repository.isBudgetAlertsEnabled()
@@ -416,6 +453,7 @@ internal fun AboutScreen(
         imapAccounts = repository.getImapAccounts()
         lastBackupAt = repository.lastBackupAt()
         lastAutoBackupAt = repository.lastAutoBackupAt()
+        lastFolderBackupAt = repository.lastFolderBackupAt()
         hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
     }
 
@@ -638,10 +676,10 @@ internal fun AboutScreen(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(0, 5),
+                shape = segmentedShape(0, 6),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(0, 5))
+                    .clip(segmentedShape(0, 6))
                     .clickable { showTrackingSheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -681,10 +719,38 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(1, 5),
+                shape = segmentedShape(1, 6),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(1, 5))
+                    .clip(segmentedShape(1, 6))
+                    .clickable { showMerchantRulesSheet = true }
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.FILTER,
+                        title = "Merchant aliases & rules",
+                        subtitle = if (merchantRules.isEmpty()) {
+                            "Auto-rename messy UPI handles, categorize & flag bills"
+                        } else {
+                            "${merchantRules.size} active rule${if (merchantRules.size == 1) "" else "s"}"
+                        },
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 6),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 6))
                     .clickable { onOpenSplits() }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -709,10 +775,10 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(2, 5),
+                shape = segmentedShape(3, 6),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(2, 5))
+                    .clip(segmentedShape(3, 6))
                     .clickable { showDataSheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -738,10 +804,10 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(3, 5),
+                shape = segmentedShape(4, 6),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(3, 5))
+                    .clip(segmentedShape(4, 6))
                     .clickable { showSecuritySheet = true }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -762,10 +828,10 @@ internal fun AboutScreen(
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = segmentedShape(4, 5),
+                shape = segmentedShape(5, 6),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segmentedShape(4, 5))
+                    .clip(segmentedShape(5, 6))
                     .clickable { onOpenGuide() }
             ) {
                 Box(Modifier.padding(16.dp)) {
@@ -1558,12 +1624,15 @@ internal fun AboutScreen(
                             } else mod
                         }
                 ) {
-                    Box(Modifier.padding(16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         PixelPrefRow(
                             icon = TraceIconKind.BACKUP,
-                            title = "Auto daily backup",
+                            title = "Scheduled local backup",
                             subtitle = buildString {
-                                append(if (autoBackupOn) "Local daily snapshot on" else "Off")
+                                append(if (autoBackupOn) "${backupCadence.replaceFirstChar { it.uppercase() }} snapshot on" else "Off")
                                 if (hasLocalAutoSnapshot) {
                                     val whenText = lastAutoBackupAt?.let {
                                         SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH).format(Date(it))
@@ -1578,16 +1647,22 @@ internal fun AboutScreen(
                                         autoBackupOn = enabled
                                         scope.launch {
                                             repository.setAutoBackupEnabled(enabled)
-                                            AutoBackupWorker.scheduleOrCancel(context, enabled)
+                                            AutoBackupWorker.scheduleOrCancel(
+                                                context,
+                                                enabled,
+                                                cadence = backupCadence,
+                                                replaceExisting = true
+                                            )
                                             if (enabled) {
                                                 withContext(Dispatchers.IO) {
                                                     AutoBackupWorker.runNow(context, repository)
                                                 }
                                                 lastAutoBackupAt = System.currentTimeMillis()
+                                                lastFolderBackupAt = repository.lastFolderBackupAt()
                                                 hasLocalAutoSnapshot = AutoBackupWorker.latestSnapshotFile(context) != null
                                                 Toast.makeText(
                                                     context,
-                                                    "Auto backup enabled & local snapshot saved",
+                                                    "Scheduled backup enabled & snapshot saved",
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -1596,6 +1671,63 @@ internal fun AboutScreen(
                                 )
                             }
                         )
+                        if (autoBackupOn) {
+                            ExpressiveSegmentedRow(
+                                options = listOf("daily", "weekly", "monthly"),
+                                selected = backupCadence,
+                                label = { it.replaceFirstChar { c -> c.uppercase() } },
+                                onSelect = { chosen ->
+                                    scope.launch {
+                                        repository.setBackupCadence(chosen)
+                                        AutoBackupWorker.scheduleOrCancel(
+                                            context,
+                                            enabled = true,
+                                            cadence = chosen,
+                                            replaceExisting = true
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        val folderText = backupFolderUriPref?.let { raw ->
+                            val cleanPath = Uri.parse(raw).lastPathSegment?.substringAfter(':')
+                                ?.ifBlank { "Selected folder" } ?: "Selected folder"
+                            val syncedAt = lastFolderBackupAt?.let {
+                                " · synced ${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(it))}"
+                            }.orEmpty()
+                            "Folder: $cleanPath$syncedAt"
+                        } ?: "No Downloads / Drive-synced folder selected yet"
+                        Text(
+                            folderText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveTonalPillButton(
+                                onClick = { backupFolderLauncher.launch(null) },
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text(if (backupFolderUriPref.isNullOrBlank()) "Pick folder" else "Change folder")
+                            }
+                            if (!backupFolderUriPref.isNullOrBlank()) {
+                                ExpressiveOutlinedPillButton(
+                                    onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                AutoBackupWorker.runNow(context, repository)
+                                            }
+                                            lastAutoBackupAt = System.currentTimeMillis()
+                                            lastFolderBackupAt = repository.lastFolderBackupAt()
+                                            Toast.makeText(context, "Snapshot written to folder", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).height(48.dp)
+                                ) { Text("Sync now") }
+                            }
+                        }
                     }
                 }
                 Surface(
@@ -1857,6 +1989,16 @@ internal fun AboutScreen(
         }
     }
 
+    if (showMerchantRulesSheet) {
+        MerchantRulesSheet(
+            repository = repository,
+            rules = merchantRules,
+            customCategories = customCategories.map { it.name },
+            onRulesChanged = { merchantRules = it },
+            onDismissRequest = { showMerchantRulesSheet = false }
+        )
+    }
+
     if (confirmClear) {
         PixelBottomSheet(
             onDismissRequest = { confirmClear = false },
@@ -2060,6 +2202,13 @@ internal fun SplitsScreen(
     val scope = rememberCoroutineScope()
     val splits by repository.splits.collectAsState(initial = emptyList())
     val shares by repository.splitShares.collectAsState(initial = emptyList())
+    val savedUpiIdPref by repository.observeSetting(TraceDatabase.KEY_USER_UPI_ID)
+        .collectAsState(initial = null)
+    val savedProfileNamePref by repository.observeSetting(TraceDatabase.KEY_PROFILE_NAME)
+        .collectAsState(initial = null)
+    val savedUpiId = savedUpiIdPref.orEmpty()
+    val payeeName = savedProfileNamePref?.ifBlank { null } ?: "Trace user"
+    var qrRequestTarget by remember { mutableStateOf<Triple<String, String, Long>?>(null) }
 
     var title by remember { mutableStateOf("") }
     var totalText by remember { mutableStateOf("") }
@@ -2256,34 +2405,64 @@ internal fun SplitsScreen(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
-                                        }
-                                    )
-                                    FilterChip(
-                                        selected = share.settled,
-                                        onClick = {
-                                            scope.launch {
-                                                repository.setShareSettled(share.id, !share.settled)
-                                            }
                                         },
-                                        leadingIcon = if (share.settled) {
-                                            { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 16.dp) }
-                                        } else null,
-                                        shape = RoundedCornerShape(50),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            labelColor = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = null,
-                                        label = {
-                                            Text(
-                                                if (share.settled) "Settled" else "Settle",
-                                                fontWeight = FontWeight.Bold
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (!share.settled) {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    qrRequestTarget = Triple(
+                                                        share.personName,
+                                                        split.title,
+                                                        share.amountPaise
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    TraceVectorIcon(kind = TraceIconKind.QR_CODE, size = 16.dp)
+                                                },
+                                                shape = RoundedCornerShape(50),
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    labelColor = MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                border = null,
+                                                label = { Text("QR", fontWeight = FontWeight.Bold) }
                                             )
                                         }
-                                    )
+                                        FilterChip(
+                                            selected = share.settled,
+                                            onClick = {
+                                                scope.launch {
+                                                    repository.setShareSettled(share.id, !share.settled)
+                                                }
+                                            },
+                                            leadingIcon = if (share.settled) {
+                                                { TraceVectorIcon(kind = TraceIconKind.CHECK, size = 16.dp) }
+                                            } else null,
+                                            shape = RoundedCornerShape(50),
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                labelColor = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            border = null,
+                                            label = {
+                                                Text(
+                                                    if (share.settled) "Settled" else "Settle",
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2453,6 +2632,18 @@ internal fun SplitsScreen(
                 ) { Text("Split it") }
             }
         }
+    }
+
+    qrRequestTarget?.let { (person, splitTitle, amt) ->
+        SplitUpiQrSheet(
+            personName = person,
+            splitTitle = splitTitle,
+            amountPaise = amt,
+            savedUpiId = savedUpiId,
+            payeeName = payeeName,
+            onSaveUpiId = { newUpi -> scope.launch { repository.setUserUpiId(newUpi) } },
+            onDismissRequest = { qrRequestTarget = null }
+        )
     }
 }
 

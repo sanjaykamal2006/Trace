@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -131,6 +132,8 @@ import com.jason.trace.core.Direction
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.Insights
 import com.jason.trace.core.ListDensity
+import com.jason.trace.core.MerchantRule
+import com.jason.trace.core.MerchantRuleCodec
 import com.jason.trace.core.Money
 import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
@@ -143,6 +146,7 @@ import com.jason.trace.data.TraceDatabase
 import com.jason.trace.data.TraceRepository
 import com.jason.trace.data.TransactionEntity
 import com.jason.trace.data.UnparsedSmsEntity
+import com.jason.trace.ocr.ReceiptOcrHelper
 import com.jason.trace.sms.ImportResult
 import com.jason.trace.sms.SmsHistoryImporter
 import com.jason.trace.widget.TraceWidgetProvider
@@ -180,6 +184,10 @@ private fun TransactionEntity.toSnapshot() = TxSnapshot(
 
 private fun TransactionEntity.detectedAccountLabel(): String? =
     BankDetector.detectAccountLabel(sourceSender, sourceBody, accountLast4, mode)
+
+private fun TransactionEntity.isAtmTransaction(): Boolean =
+    mode.equals("ATM", ignoreCase = true) || SmsParser.isAtmWithdrawal(sourceBody.lowercase()) ||
+        merchant.equals("Atm Cash Withdrawal", ignoreCase = true)
 
 internal suspend fun copyImageToAppStorage(
     context: android.content.Context,
@@ -233,6 +241,7 @@ fun TraceApp(
     repository: TraceRepository,
     externalRoute: String? = null,
     externalCategory: String? = null,
+    externalImageUri: String? = null,
     onConsumeExternalRoute: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -244,6 +253,8 @@ fun TraceApp(
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var reviewPrefill by remember { mutableStateOf<UnparsedSmsEntity?>(null) }
     var preselectedCategory by remember { mutableStateOf<String?>(null) }
+    var pendingScanImageUri by remember { mutableStateOf<String?>(null) }
+    var autoLaunchScanner by remember { mutableStateOf(false) }
     var splitPrefill by remember { mutableStateOf<SplitPrefill?>(null) }
     var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
     var showOnboardingGuide by remember { mutableStateOf(false) }
@@ -281,6 +292,8 @@ fun TraceApp(
         editing = null
         reviewPrefill = null
         preselectedCategory = null
+        pendingScanImageUri = null
+        autoLaunchScanner = false
         splitPrefill = null
         screenStack = if (tab == Screen.HOME) listOf(Screen.HOME) else listOf(Screen.HOME, tab)
     }
@@ -300,12 +313,16 @@ fun TraceApp(
                 editing = null
                 reviewPrefill = null
                 preselectedCategory = null
+                pendingScanImageUri = null
+                autoLaunchScanner = false
             }
             Screen.SPLITS -> splitPrefill = null
             else -> {
                 editing = null
                 reviewPrefill = null
                 preselectedCategory = null
+                pendingScanImageUri = null
+                autoLaunchScanner = false
                 splitPrefill = null
             }
         }
@@ -314,13 +331,23 @@ fun TraceApp(
         }
     }
 
-    LaunchedEffect(externalRoute, externalCategory, onboardingDone, locked) {
+    LaunchedEffect(externalRoute, externalCategory, externalImageUri, onboardingDone, locked) {
         if (externalRoute != null && onboardingDone == true && locked == false) {
             when (externalRoute) {
                 MainActivity.ROUTE_ADD_EXPENSE -> {
                     editing = null
                     reviewPrefill = null
                     preselectedCategory = externalCategory
+                    pendingScanImageUri = null
+                    autoLaunchScanner = false
+                    pushScreen(Screen.ADD)
+                }
+                MainActivity.ROUTE_SCAN_RECEIPT -> {
+                    editing = null
+                    reviewPrefill = null
+                    preselectedCategory = null
+                    pendingScanImageUri = externalImageUri
+                    autoLaunchScanner = externalImageUri == null
                     pushScreen(Screen.ADD)
                 }
                 MainActivity.ROUTE_SUMMARY -> selectRootTab(Screen.SUMMARY)
@@ -772,6 +799,12 @@ fun TraceApp(
                                         existing = editing,
                                         reviewPrefill = reviewPrefill,
                                         preselectedCategory = preselectedCategory,
+                                        externalImageUri = pendingScanImageUri,
+                                        autoLaunchScanner = autoLaunchScanner,
+                                        onConsumeScannerRequest = {
+                                            pendingScanImageUri = null
+                                            autoLaunchScanner = false
+                                        },
                                         onSaved = reviewPrefill?.let { item ->
                                             {
                                                 scope.launch { repository.markUnparsedAdded(item.id) }
@@ -1069,8 +1102,24 @@ private fun HomeScreen(
 ) {
     val transactions by repository.transactions.collectAsState(initial = emptyList())
     val budgetText by repository.monthlyBudgetPaise.collectAsState(initial = null)
+    val excludeAtmText by repository.observeSetting(TraceDatabase.KEY_EXCLUDE_ATM_SPEND)
+        .collectAsState(initial = null)
+    val merchantRulesRaw by repository.observeSetting(TraceDatabase.KEY_MERCHANT_RULES)
+        .collectAsState(initial = null)
+    val dismissedRecurringRaw by repository.observeSetting(TraceDatabase.KEY_DISMISSED_RECURRING)
+        .collectAsState(initial = null)
+    val excludeAtmFromSpend = excludeAtmText == "true"
+    val manualRecurring = remember(merchantRulesRaw) {
+        MerchantRuleCodec.decode(merchantRulesRaw).filter { it.markRecurring }
+            .mapNotNull { it.alias?.ifBlank { null } ?: it.pattern }.toSet()
+    }
+    val dismissedRecurring = remember(dismissedRecurringRaw) {
+        dismissedRecurringRaw?.split("\u001E")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    }
     val budgetPaise = budgetText?.toLongOrNull()
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showSubscriptionsSheet by remember { mutableStateOf(false) }
+    val homeScope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -1086,7 +1135,22 @@ private fun HomeScreen(
         now.get(Calendar.YEAR),
         now.get(Calendar.MONTH) + 1
     )
-    val snapshots = remember(transactions) { transactions.map { it.toSnapshot() } }
+    val snapshots = remember(transactions, excludeAtmFromSpend) {
+        transactions.map { tx ->
+            val rawSnap = tx.toSnapshot()
+            if (excludeAtmFromSpend && tx.isAtmTransaction()) {
+                rawSnap.copy(direction = Direction.SELF_TRANSFER)
+            } else rawSnap
+        }
+    }
+    val subscriptionRadar = remember(snapshots, manualRecurring, dismissedRecurring) {
+        Insights.subscriptionRadar(
+            transactions = snapshots,
+            nowMillis = System.currentTimeMillis(),
+            manualRecurringMerchants = manualRecurring,
+            dismissedMerchants = dismissedRecurring
+        )
+    }
     val monthsAvailable = remember(snapshots, currentYm) {
         val present = TransactionFilter.monthsPresent(snapshots)
         if (currentYm in present || present.isEmpty()) present else listOf(currentYm) + present
@@ -1129,6 +1193,11 @@ private fun HomeScreen(
         }
     }
     val budgetStatus = BudgetAlerts.evaluate(summary.totalSpentPaise, budgetPaise)
+    val trueSafeSummary = remember(budgetPaise, summary.totalSpentPaise, subscriptionRadar, isCurrentSelectedMonth) {
+        if (isCurrentSelectedMonth) {
+            Insights.trueSafeToSpend(budgetPaise, summary.totalSpentPaise, subscriptionRadar)
+        } else null
+    }
     val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.ENGLISH) }
     fun formatYm(ym: TransactionFilter.YearMonthKey): String {
         val c = Calendar.getInstance().apply { set(ym.year, ym.month - 1, 1) }
@@ -1204,7 +1273,10 @@ private fun HomeScreen(
                 receivedPaise = receivedPaise,
                 budgetPaise = budgetPaise,
                 budgetStatus = budgetStatus,
+                trueSafe = trueSafeSummary,
+                upcomingHike = subscriptionRadar.firstOrNull { it.priceHikePercent != null },
                 showDailySafe = isCurrentSelectedMonth,
+                onOpenSubscriptions = { showSubscriptionsSheet = true },
                 onChangeBudget = { showBudgetDialog = true }
             )
             if (pendingReviewCount > 0) {
@@ -1571,6 +1643,22 @@ private fun HomeScreen(
         )
     }
 
+    if (showSubscriptionsSheet) {
+        SubscriptionsRadarSheet(
+            subscriptions = subscriptionRadar,
+            dismissedMerchants = dismissedRecurring,
+            onDismissItem = { merch ->
+                homeScope.launch { repository.setRecurringDismissed(merch, true) }
+            },
+            onRestoreAll = {
+                homeScope.launch {
+                    dismissedRecurring.forEach { repository.setRecurringDismissed(it, false) }
+                }
+            },
+            onDismissRequest = { showSubscriptionsSheet = false }
+        )
+    }
+
     if (showMonthSheet) {
         PixelBottomSheet(
             onDismissRequest = onDismissMonthSheet,
@@ -1649,7 +1737,10 @@ private fun HomeOverviewCard(
     receivedPaise: Long,
     budgetPaise: Long?,
     budgetStatus: BudgetStatus,
+    trueSafe: Insights.TrueSafeSummary?,
+    upcomingHike: Insights.SubscriptionRadarItem?,
     showDailySafe: Boolean,
+    onOpenSubscriptions: () -> Unit,
     onChangeBudget: () -> Unit
 ) {
     val dark = LocalTraceDarkTheme.current
@@ -1826,14 +1917,48 @@ private fun HomeOverviewCard(
                     val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH)
                     val daysLeft = (daysInMonth - nowCal.get(Calendar.DAY_OF_MONTH) + 1)
                         .coerceAtLeast(1)
+                    val hasUpcomingBills = trueSafe != null && trueSafe.upcomingBillsCount > 0 && trueSafe.upcomingBillsPaise > 0L
+                    val pillText = if (hasUpcomingBills) {
+                        val freeOver = trueSafe!!.trueFreeLeftPaise < 0L
+                        if (freeOver) {
+                            "${Money.formatPaise(-trueSafe.trueFreeLeftPaise)} short after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
+                        } else {
+                            "${Money.formatPaise(trueSafe.trueDailySafePaise)}/day free · after ${Money.formatPaise(trueSafe.upcomingBillsPaise)} bills"
+                        }
+                    } else {
+                        "${Money.formatPaise(left / daysLeft)}/day safe · $daysLeft ${if (daysLeft == 1) "day" else "days"} left"
+                    }
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        onClick = onOpenSubscriptions,
+                        color = if (hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            "${Money.formatPaise(left / daysLeft)}/day safe · " +
-                                "$daysLeft ${if (daysLeft == 1) "day" else "days"} left",
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            pillText,
+                            color = if (hasUpcomingBills && (trueSafe?.trueFreeLeftPaise ?: 0L) < 0L) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (upcomingHike != null && showDailySafe) {
+                    Surface(
+                        onClick = onOpenSubscriptions,
+                        color = warningBg,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "Bill hike: ${upcomingHike.merchant} +${formatPercent(upcomingHike.priceHikePercent ?: 0.0)}% · Tap to view",
+                            color = warningColor,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -2279,7 +2404,23 @@ private fun SummaryScreen(
 
     var editingBudgetCategory by remember { mutableStateOf<String?>(null) }
     var showManageBudgetsSheet by remember { mutableStateOf(false) }
+    var showSubscriptionsSheet by remember { mutableStateOf(false) }
+    var selectedTrendMonths by remember { mutableStateOf(6) }
     var monthOffset by remember { mutableStateOf(0) }
+    val excludeAtmText by repository.observeSetting(TraceDatabase.KEY_EXCLUDE_ATM_SPEND)
+        .collectAsState(initial = null)
+    val merchantRulesRaw by repository.observeSetting(TraceDatabase.KEY_MERCHANT_RULES)
+        .collectAsState(initial = null)
+    val dismissedRecurringRaw by repository.observeSetting(TraceDatabase.KEY_DISMISSED_RECURRING)
+        .collectAsState(initial = null)
+    val excludeAtmFromSpend = excludeAtmText == "true"
+    val manualRecurring = remember(merchantRulesRaw) {
+        MerchantRuleCodec.decode(merchantRulesRaw).filter { it.markRecurring }
+            .mapNotNull { it.alias?.ifBlank { null } ?: it.pattern }.toSet()
+    }
+    val dismissedRecurring = remember(dismissedRecurringRaw) {
+        dismissedRecurringRaw?.split("\u001E")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    }
     val cal = remember(monthOffset) {
         Calendar.getInstance().apply {
             set(Calendar.DAY_OF_MONTH, 1)
@@ -2293,7 +2434,24 @@ private fun SummaryScreen(
     } else {
         cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
-    val snapshots = remember(transactions) { transactions.map { it.toSnapshot() } }
+    val snapshots = remember(transactions, excludeAtmFromSpend) {
+        transactions.map { tx ->
+            val rawSnap = tx.toSnapshot()
+            if (excludeAtmFromSpend && tx.isAtmTransaction()) {
+                rawSnap.copy(direction = Direction.SELF_TRANSFER)
+            } else rawSnap
+        }
+    }
+    val trendPoints = remember(snapshots, selectedTrendMonths, targetYear, targetMonth) {
+        Insights.multiMonthTrend(snapshots, selectedTrendMonths, targetYear, targetMonth)
+    }
+    val subscriptionRadar = remember(snapshots, manualRecurring, dismissedRecurring) {
+        Insights.subscriptionRadar(
+            transactions = snapshots,
+            manualRecurringMerchants = manualRecurring,
+            dismissedMerchants = dismissedRecurring
+        )
+    }
     val summary: MonthSummary = remember(snapshots, targetYear, targetMonth, daysElapsed) {
         MonthlySummary.summarise(
             snapshots,
@@ -2394,6 +2552,11 @@ private fun SummaryScreen(
             dailyPaise = daily,
             highlightIndex = if (monthOffset == 0) daily.lastIndex else -1,
             endLabel = if (monthOffset == 0) "Today" else "Day ${daily.size}"
+        )
+        MultiMonthTrendCard(
+            points = trendPoints,
+            selectedRangeMonths = selectedTrendMonths,
+            onSelectRange = { selectedTrendMonths = it }
         )
 
         if (summary.byCategory.isEmpty()) {
@@ -2512,27 +2675,37 @@ private fun SummaryScreen(
             }
         }
 
-        val byAccount = remember(transactions, targetYear, targetMonth) {
+        val walletInputs = remember(transactions, targetYear, targetMonth, excludeAtmFromSpend) {
             val calAcct = Calendar.getInstance()
-            val map = linkedMapOf<String, Long>()
-            for (tx in transactions) {
+            transactions.mapNotNull { tx ->
                 calAcct.timeInMillis = tx.timestampMillis
                 if (calAcct.get(Calendar.YEAR) != targetYear ||
                     calAcct.get(Calendar.MONTH) != targetMonth - 1
-                ) continue
-                val label = tx.detectedAccountLabel() ?: continue
-                val delta = when (Direction.fromName(tx.direction)) {
-                    Direction.DEBIT -> tx.amountPaise
-                    Direction.REFUND -> -tx.amountPaise
-                    else -> 0L
-                }
-                if (delta != 0L) map[label] = (map[label] ?: 0L) + delta
+                ) return@mapNotNull null
+                val rawDir = Direction.fromName(tx.direction)
+                val isAtm = tx.isAtmTransaction()
+                val isCcBill = rawDir == Direction.SELF_TRANSFER &&
+                    SmsParser.isCreditCardBillPayment(tx.sourceBody.ifBlank { tx.merchant }.lowercase())
+                val label = tx.detectedAccountLabel()
+                    ?: if (tx.mode.equals("Cash", ignoreCase = true) || tx.note.contains("cash", ignoreCase = true)) {
+                        "Cash Wallet"
+                    } else if (isAtm) "ATM / Cash" else return@mapNotNull null
+                val effectiveDir = if (excludeAtmFromSpend && isAtm) Direction.SELF_TRANSFER else rawDir
+                Insights.AccountTxInput(
+                    accountLabel = label,
+                    direction = effectiveDir,
+                    amountPaise = tx.amountPaise,
+                    isAtm = isAtm,
+                    isCardRepayment = isCcBill
+                )
             }
-            map.entries.filter { it.value > 0L }.sortedByDescending { it.value }
         }
-        if (byAccount.isNotEmpty()) {
-            val maxAcct = byAccount.maxOf { it.value }.coerceAtLeast(1L)
-            val totalAcct = byAccount.sumOf { it.value }.coerceAtLeast(1L)
+        val walletStats = remember(walletInputs) { Insights.accountWalletSummary(walletInputs) }
+        if (walletStats.isNotEmpty()) {
+            val maxAcct = walletStats.maxOf { maxOf(it.netSpentPaise, it.creditPaise, it.cardRepaymentPaise, 1L) }.coerceAtLeast(1L)
+            val totalAcct = walletStats.sumOf { it.netSpentPaise }.coerceAtLeast(1L)
+            val totalAtm = walletStats.sumOf { it.atmWithdrawnPaise }
+            val totalCcBill = walletStats.sumOf { it.cardRepaymentPaise }
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -2544,9 +2717,41 @@ private fun SummaryScreen(
                     Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SectionLabel("By bank & account")
-                    byAccount.forEach { (acct, net) ->
-                        val pct = ((net.toDouble() / totalAcct.toDouble()) * 100).toInt()
+                    SectionLabel("Banks & wallets")
+                    if (totalAtm > 0L || totalCcBill > 0L) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (totalAtm > 0L) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        "ATM cash ${Money.formatPaise(totalAtm)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (totalCcBill > 0L) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        "Card bill ${Money.formatPaise(totalCcBill)} (excluded)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    walletStats.forEach { acct ->
+                        val pct = ((acct.netSpentPaise.toDouble() / totalAcct.toDouble()) * 100).toInt()
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2554,12 +2759,13 @@ private fun SummaryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    acct,
+                                    "${acct.label} · ${acct.txCount}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "${Money.formatPaise(net)} · $pct%",
+                                    if (acct.netSpentPaise > 0L) "${Money.formatPaise(acct.netSpentPaise)} · $pct%"
+                                    else "+${Money.formatPaise(acct.creditPaise)} in",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -2567,11 +2773,31 @@ private fun SummaryScreen(
                                 )
                             }
                             ExpressiveWavyProgressBar(
-                                progress = (net.toFloat() / maxAcct.toFloat()).coerceIn(0f, 1f),
+                                progress = (acct.netSpentPaise.toFloat() / maxAcct.toFloat()).coerceIn(0f, 1f),
                                 color = MaterialTheme.colorScheme.primary,
                                 height = 8.dp,
                                 wavy = false,
                                 animateWave = false
+                            )
+                        }
+                    }
+                    if (totalAtm > 0L) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Exclude ATM cash from spend totals",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            PixelSwitch(
+                                checked = excludeAtmFromSpend,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { repository.setExcludeAtmFromSpend(enabled) }
+                                }
                             )
                         }
                     }
@@ -2580,11 +2806,7 @@ private fun SummaryScreen(
         }
 
         val topMerchants = remember(snapshots, targetYear, targetMonth) {
-            Insights.topMerchants(
-                snapshots,
-                targetYear,
-                targetMonth
-            )
+            Insights.topMerchants(snapshots, targetYear, targetMonth)
         }
         val momPercent = remember(snapshots, targetYear, targetMonth, monthOffset) {
             Insights.monthOverMonthPercent(
@@ -2594,8 +2816,13 @@ private fun SummaryScreen(
                 asOfDay = if (monthOffset == 0) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else null
             )
         }
-        val recurring = remember(snapshots) { Insights.recurring(snapshots) }
-        if (topMerchants.isNotEmpty() || momPercent != null || recurring.isNotEmpty()) {
+        val weekendPace = remember(snapshots, targetYear, targetMonth) {
+            Insights.weekendVsWeekdayPace(snapshots, targetYear, targetMonth)
+        }
+        val categoryDeltas = remember(snapshots, targetYear, targetMonth) {
+            Insights.categoryDeltas(snapshots, targetYear, targetMonth, limit = 3)
+        }
+        if (topMerchants.isNotEmpty() || momPercent != null || subscriptionRadar.isNotEmpty() || weekendPace != null) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -2616,17 +2843,88 @@ private fun SummaryScreen(
                         ) {
                             Text(
                                 if (percent >= 0) {
-                                    "Spending is ${formatPercent(percent)}% higher " +
-                                        "than last month so far."
+                                    "Spending is ${formatPercent(percent)}% higher than last month so far."
                                 } else {
-                                    "Spending is ${formatPercent(-percent)}% lower " +
-                                        "than last month so far."
+                                    "Spending is ${formatPercent(-percent)}% lower than last month so far."
                                 },
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(16.dp)
                             )
+                        }
+                    }
+                    weekendPace?.let { pace ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Mon–Fri avg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        "${Money.formatPaise(pace.weekdayDailyAvgPaise)}/d",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Sat–Sun avg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        "${Money.formatPaise(pace.weekendDailyAvgPaise)}/d",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (categoryDeltas.isNotEmpty()) {
+                        Text(
+                            "Category shifts vs last month",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            categoryDeltas.take(2).forEach { delta ->
+                                val up = delta.deltaPaise > 0L
+                                Surface(
+                                    color = if (up) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            delta.category,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (up) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            if (up) "+${Money.formatPaise(delta.deltaPaise)}" else "-${Money.formatPaise(-delta.deltaPaise)}",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (up) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     if (topMerchants.isNotEmpty()) {
@@ -2648,31 +2946,62 @@ private fun SummaryScreen(
                                 Text(
                                     Money.formatPaise(merchant.netPaise),
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
                     }
-                    if (recurring.isNotEmpty()) {
-                        Text(
-                            "Looks recurring",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        recurring.forEach { item ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                    if (subscriptionRadar.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Subscriptions & recurring bills",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = { showSubscriptionsSheet = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
+                                Text("Manage (${subscriptionRadar.size})", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        subscriptionRadar.take(4).forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { showSubscriptionsSheet = true }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        item.merchant,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        buildString {
+                                            append(if (item.paidThisMonth) "Paid this month" else "Due ${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(item.nextDueMillis))}")
+                                            item.priceHikePercent?.let { append(" · +${formatPercent(it)}% hike") }
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (item.priceHikePercent != null) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
-                                    "${item.merchant} · ${item.monthsSeen} months",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    "~${Money.formatPaise(item.typicalPaise)}/mo",
+                                    "${Money.formatPaise(item.typicalPaise)}${item.cadence.shortLabel}",
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
@@ -2757,6 +3086,22 @@ private fun SummaryScreen(
             title = "$cat budget",
             subtitle = "Set a monthly spending cap for $cat (0 to clear).",
             placeholder = "Category limit in ₹"
+        )
+    }
+
+    if (showSubscriptionsSheet) {
+        SubscriptionsRadarSheet(
+            subscriptions = subscriptionRadar,
+            dismissedMerchants = dismissedRecurring,
+            onDismissItem = { merch ->
+                scope.launch { repository.setRecurringDismissed(merch, true) }
+            },
+            onRestoreAll = {
+                scope.launch {
+                    dismissedRecurring.forEach { repository.setRecurringDismissed(it, false) }
+                }
+            },
+            onDismissRequest = { showSubscriptionsSheet = false }
         )
     }
 }
@@ -2846,6 +3191,9 @@ private fun AddEditScreen(
     existing: TransactionEntity?,
     reviewPrefill: UnparsedSmsEntity? = null,
     preselectedCategory: String? = null,
+    externalImageUri: String? = null,
+    autoLaunchScanner: Boolean = false,
+    onConsumeScannerRequest: () -> Unit = {},
     onSaved: (() -> Unit)? = null,
     onDeleted: ((TransactionEntity) -> Unit)? = null,
     onSplitTransaction: ((TransactionEntity) -> Unit)? = null,
@@ -2900,6 +3248,10 @@ private fun AddEditScreen(
     var category by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialCategory) }
     var categoryTouched by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(existing != null) }
     var applyCategoryToPast by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(false) }
+    var saveAsMerchantRule by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(false) }
+    var markRecurringRule by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(false) }
+    var ocrBusy by remember { mutableStateOf(false) }
+    var ocrStatus by remember { mutableStateOf<String?>(null) }
     var direction by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialDirection) }
     var note by remember(existing?.id, reviewPrefill?.id) { mutableStateOf(initialNote) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -2918,6 +3270,56 @@ private fun AddEditScreen(
         mutableStateOf(existing?.receiptUri ?: "")
     }
     val context = LocalContext.current
+    fun scanReceiptImage(uri: Uri) {
+        scope.launch {
+            ocrBusy = true
+            ocrStatus = "Scanning receipt / UPI screenshot offline…"
+            val copied = copyImageToAppStorage(context, uri, "receipts", "rcpt")
+            if (copied != null) {
+                receiptUri = copied
+            }
+            val parsedOcr = ReceiptOcrHelper.scanUri(context, uri)
+            ocrBusy = false
+            if (parsedOcr != null) {
+                parsedOcr.amountPaise?.let { p ->
+                    if (amountText.isBlank()) amountText = Money.paiseToEditableText(p)
+                }
+                parsedOcr.merchant?.let { m ->
+                    if (merchant.isBlank()) merchant = m
+                }
+                if (!categoryTouched && parsedOcr.category != Categories.UNCATEGORISED) {
+                    category = parsedOcr.category
+                }
+                direction = parsedOcr.direction
+                parsedOcr.timestampMillis?.let { ts -> timestampMillis = ts }
+                if (note.isBlank() && parsedOcr.noteHint.isNotBlank()) note = parsedOcr.noteHint
+                ocrStatus = buildString {
+                    append("Scanned: ")
+                    parsedOcr.amountPaise?.let { append(Money.formatPaise(it)) }
+                    parsedOcr.merchant?.let { append(" · $it") }
+                }
+            } else {
+                ocrStatus = "Image attached — enter amount if not visible"
+            }
+        }
+    }
+
+    val ocrScannerPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) scanReceiptImage(uri)
+    }
+
+    LaunchedEffect(externalImageUri, autoLaunchScanner) {
+        if (externalImageUri != null) {
+            runCatching { Uri.parse(externalImageUri) }.getOrNull()?.let { scanReceiptImage(it) }
+            onConsumeScannerRequest()
+        } else if (autoLaunchScanner) {
+            ocrScannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            onConsumeScannerRequest()
+        }
+    }
+
     val receiptPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -3005,6 +3407,23 @@ private fun AddEditScreen(
                 category,
                 applyToExisting = applyCategoryToPast
             )
+            if (saveAsMerchantRule || markRecurringRule) {
+                val pattern = existing?.merchant?.takeIf { it.isNotBlank() && it != "(unknown)" }
+                    ?: reviewPrefill?.let { Categories.merchantInText(it.body) }
+                    ?: normalisedMerchant
+                if (pattern.isNotBlank()) {
+                    repository.upsertMerchantRule(
+                        MerchantRule(
+                            pattern = pattern,
+                            alias = normalisedMerchant.takeIf { it.isNotBlank() },
+                            category = category.takeIf { it != Categories.UNCATEGORISED },
+                            direction = if (existing != null && direction != Direction.fromName(existing.direction)) direction else null,
+                            markRecurring = markRecurringRule
+                        ),
+                        applyToHistory = applyCategoryToPast
+                    )
+                }
+            }
             onSaved?.invoke()
             onDone()
         }
@@ -3108,6 +3527,29 @@ private fun AddEditScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (existing == null) {
+                    ExpressiveTonalPillButton(
+                        onClick = {
+                            ocrScannerPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !ocrBusy,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        TraceVectorIcon(kind = TraceIconKind.PHOTO_CAMERA, size = 16.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (ocrBusy) "Scanning offline…" else "Scan UPI screenshot or receipt")
+                    }
+                    ocrStatus?.let { msg ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Text(
                     "Amount",
                     style = MaterialTheme.typography.bodySmall,
@@ -3307,6 +3749,40 @@ private fun AddEditScreen(
                         PixelSwitch(
                             checked = applyCategoryToPast,
                             onCheckedChange = { applyCategoryToPast = it }
+                        )
+                    }
+                }
+                if (merchant.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Remember alias & auto-rule for ${merchant.trim()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        PixelSwitch(
+                            checked = saveAsMerchantRule,
+                            onCheckedChange = { saveAsMerchantRule = it }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Mark ${merchant.trim()} as recurring bill",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        PixelSwitch(
+                            checked = markRecurringRule,
+                            onCheckedChange = { markRecurringRule = it }
                         )
                     }
                 }

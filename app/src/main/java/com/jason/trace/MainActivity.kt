@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.jason.trace.core.CardShapeStyle
+import com.jason.trace.core.DisplayScaleMode
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
 import com.jason.trace.core.NavBarStyle
@@ -28,12 +29,30 @@ import com.jason.trace.ui.TraceTheme
 class MainActivity : ComponentActivity() {
     private val pendingRoute = mutableStateOf<String?>(null)
     private val pendingCategory = mutableStateOf<String?>(null)
+    private val pendingSharedImageUri = mutableStateOf<String?>(null)
+
+    private fun consumeIntentExtras(intent: Intent?) {
+        if (intent == null) return
+        intent.getStringExtra(EXTRA_PRESELECT_CATEGORY)?.let { pendingCategory.value = it }
+        intent.getStringExtra(EXTRA_OPEN_ROUTE)?.let { pendingRoute.value = it }
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+            val streamUri = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (streamUri != null) {
+                pendingSharedImageUri.value = streamUri.toString()
+                pendingRoute.value = ROUTE_SCAN_RECEIPT
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingRoute.value = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
-        pendingCategory.value = intent?.getStringExtra(EXTRA_PRESELECT_CATEGORY)
+        consumeIntentExtras(intent)
         val repository = TraceRepository(TraceDatabase.create(applicationContext).dao(), applicationContext)
         setContent {
             val themeMode by repository
@@ -72,6 +91,9 @@ class MainActivity : ComponentActivity() {
             val hapticsPref by repository
                 .observeSetting(TraceDatabase.KEY_HAPTICS_ENABLED)
                 .collectAsState(initial = null)
+            val displayScalePref by repository
+                .observeSetting(TraceDatabase.KEY_DISPLAY_SCALE_MODE)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
@@ -92,7 +114,8 @@ class MainActivity : ComponentActivity() {
                 navBarStyle = NavBarStyle.fromId(navBarStylePref),
                 navAutoHide = navAutoHidePref != "false",
                 swipeTabsEnabled = swipeTabsPref != "false",
-                hapticsEnabled = hapticsPref != "false"
+                hapticsEnabled = hapticsPref != "false",
+                displayScaleMode = DisplayScaleMode.fromId(displayScalePref)
             )
             SideEffect {
                 if (appLock == "true") {
@@ -125,9 +148,11 @@ class MainActivity : ComponentActivity() {
                     repository = repository,
                     externalRoute = pendingRoute.value,
                     externalCategory = pendingCategory.value,
+                    externalImageUri = pendingSharedImageUri.value,
                     onConsumeExternalRoute = {
                         pendingRoute.value = null
                         pendingCategory.value = null
+                        pendingSharedImageUri.value = null
                     }
                 )
             }
@@ -137,14 +162,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_PRESELECT_CATEGORY)?.let { pendingCategory.value = it }
-        intent.getStringExtra(EXTRA_OPEN_ROUTE)?.let { pendingRoute.value = it }
+        consumeIntentExtras(intent)
     }
 
     companion object {
         const val EXTRA_OPEN_ROUTE = "extra_open_route"
         const val EXTRA_PRESELECT_CATEGORY = "extra_preselect_category"
         const val ROUTE_ADD_EXPENSE = "add_expense"
+        const val ROUTE_SCAN_RECEIPT = "scan_receipt"
         const val ROUTE_SUMMARY = "summary"
         const val ROUTE_SPLITS = "splits"
     }

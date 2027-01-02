@@ -75,6 +75,59 @@ enum class WidgetThemeStyle(val id: String, val label: String) {
     }
 }
 
+enum class DisplayScaleMode(val id: String, val label: String, val subtitle: String) {
+    BALANCED("balanced", "Balanced", "Fits cleanly on any phone even with large system fonts"),
+    COMPACT("compact", "Compact", "Tighter scale so more rows fit on screen"),
+    SYSTEM("system", "Phone default", "Follows your phone's raw Display & Font size settings");
+
+    companion object {
+        fun fromId(id: String?): DisplayScaleMode =
+            entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
+data class ResponsiveScaleSpec(
+    val density: Float,
+    val fontScale: Float
+)
+
+/**
+ * Normalizes extreme Android Display Size zoom (< 384dp viewport width)
+ * and oversized Accessibility fontScale (> 1.05x) in BALANCED mode so cards,
+ * swatches, and chips stay aligned on any device without excessive scrolling,
+ * while leaving standard ~390–430dp / 1.0x phones 100% untouched.
+ */
+fun computeResponsiveScale(
+    screenWidthDp: Float,
+    systemDensity: Float,
+    systemFontScale: Float,
+    mode: DisplayScaleMode
+): ResponsiveScaleSpec {
+    if (systemDensity <= 0f || systemFontScale <= 0f) {
+        return ResponsiveScaleSpec(systemDensity.coerceAtLeast(1f), systemFontScale.coerceIn(0.85f, 1.15f))
+    }
+    return when (mode) {
+        DisplayScaleMode.SYSTEM -> ResponsiveScaleSpec(systemDensity, systemFontScale)
+        DisplayScaleMode.COMPACT -> {
+            val widthFactor = if (screenWidthDp < 400f) {
+                (screenWidthDp / 400f).coerceIn(0.82f, 0.96f)
+            } else 0.95f
+            val clampedFont = systemFontScale.coerceIn(0.88f, 1.04f)
+            ResponsiveScaleSpec(systemDensity * widthFactor, clampedFont)
+        }
+        DisplayScaleMode.BALANCED -> {
+            val widthFactor = if (screenWidthDp < 384f) {
+                (screenWidthDp / 384f).coerceIn(0.84f, 1.0f)
+            } else 1.0f
+            val compressedFont = when {
+                systemFontScale <= 1.05f -> systemFontScale.coerceAtLeast(0.92f)
+                else -> (1.0f + (systemFontScale - 1.0f) * 0.28f).coerceIn(1.0f, 1.12f)
+            }
+            ResponsiveScaleSpec(systemDensity * widthFactor, compressedFont)
+        }
+    }
+}
+
 data class TraceLayoutConfig(
     val headerStyle: HomeHeaderStyle = HomeHeaderStyle.GAUGE,
     val listDensity: ListDensity = ListDensity.COZY,
@@ -82,7 +135,8 @@ data class TraceLayoutConfig(
     val navBarStyle: NavBarStyle = NavBarStyle.ROOMY,
     val navAutoHide: Boolean = true,
     val swipeTabsEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val displayScaleMode: DisplayScaleMode = DisplayScaleMode.BALANCED
 )
 
 data class TonalSchemeArgb(

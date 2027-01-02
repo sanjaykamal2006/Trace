@@ -226,7 +226,7 @@ object SmsParser {
 
     fun isCreditCardBillPayment(lower: String): Boolean =
         Regex(
-            """\b(?:credit\s+card\s+bill|cc\s+bill|card\s+bill\s+payment|payment\s+(?:for|towards)\s+(?:your\s+)?(?:[a-z]+\s+)?credit\s+card|credit\s+card\s+(?:payment|dues)|cred\.club)\b""",
+            """\b(?:credit\s+card\s+bill|cc\s+bill|cc\s+payment|card\s+bill\s+payment|payment\s+(?:for|towards)\s+(?:your\s+)?(?:[a-z]+\s+)?credit\s+card|towards?\s+(?:[a-z]+\s+)?credit\s+card|credit\s+card\s+(?:payment|dues)|cred\.club|cred\s+(?:club|app|pay|bill)|billdk.*credit\s*card)\b""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(lower)
 

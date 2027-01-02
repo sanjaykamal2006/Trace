@@ -72,6 +72,8 @@ dependencies {
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.pdfbox.android)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.zxing.core)
     // Slice 6: SQLCipher (vendored AAR; see app/libs). BSD-style licence, Zetetic.
     implementation(files("libs/android-database-sqlcipher-4.5.4.aar"))
     implementation(platform(libs.androidx.compose.bom))

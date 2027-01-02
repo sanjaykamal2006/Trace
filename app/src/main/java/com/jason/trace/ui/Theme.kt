@@ -17,8 +17,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -33,6 +36,7 @@ import com.jason.trace.core.SeedColorEngine
 import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.TonalSchemeArgb
 import com.jason.trace.core.TraceLayoutConfig
+import com.jason.trace.core.computeResponsiveScale
 
 /**
  * Trace Android 16-18 Pixel Expressive theme.
@@ -767,7 +771,27 @@ fun TraceTheme(
             view.performHapticFeedback(constant)
         }
     }
+    val currentDensity = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val scaleSpec = remember(
+        screenWidthDp,
+        currentDensity.density,
+        currentDensity.fontScale,
+        layoutConfig.displayScaleMode
+    ) {
+        computeResponsiveScale(
+            screenWidthDp = screenWidthDp,
+            systemDensity = currentDensity.density,
+            systemFontScale = currentDensity.fontScale,
+            mode = layoutConfig.displayScaleMode
+        )
+    }
+    val effectiveDensity = remember(scaleSpec) {
+        Density(density = scaleSpec.density, fontScale = scaleSpec.fontScale)
+    }
+
     CompositionLocalProvider(
+        LocalDensity provides effectiveDensity,
         LocalTraceDarkTheme provides darkTheme,
         LocalTraceLayout provides layoutConfig,
         LocalTraceBrandDotColor provides brandDotColor,

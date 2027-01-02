@@ -13,4 +13,11 @@
     <string name="widget_spark_desc">14-day smooth spending curve, today velocity &amp; daily average.</string>
     <string name="widget_quick_label">Trace · Quick Log &amp; Ring</string>
     <string name="widget_quick_desc">Category donut ring with 1-tap Food, Travel, Shop &amp; Other logging.</string>
+    <string name="shortcut_add_short">Add expense</string>
+    <string name="shortcut_add_long">Log a new expense</string>
+    <string name="shortcut_scan_short">Scan receipt</string>
+    <string name="shortcut_scan_long">Scan receipt or UPI screenshot</string>
+    <string name="shortcut_split_short">Split a bill</string>
+    <string name="shortcut_split_long">Split a bill with friends</string>
+    <string name="tile_quick_add">Trace Add</string>
 </resources>
