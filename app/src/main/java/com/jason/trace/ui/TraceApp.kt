@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.jason.trace.MainActivity
 import com.jason.trace.core.AppLock
 import com.jason.trace.core.BudgetAlert
 import com.jason.trace.core.BudgetAlerts
@@ -114,7 +115,9 @@ import com.jason.trace.core.BudgetStatus
 import com.jason.trace.core.Categories
 import com.jason.trace.core.CsvExport
 import com.jason.trace.core.Direction
+import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.Insights
+import com.jason.trace.core.ListDensity
 import com.jason.trace.core.Money
 import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
@@ -202,7 +205,11 @@ internal suspend fun copyImageToAppStorage(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun TraceApp(repository: TraceRepository) {
+fun TraceApp(
+    repository: TraceRepository,
+    externalRoute: String? = null,
+    onConsumeExternalRoute: () -> Unit = {}
+) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val scope = rememberCoroutineScope()
@@ -236,6 +243,21 @@ fun TraceApp(repository: TraceRepository) {
                 repository.cleanupPromoAndActivationRows()
                 repository.cleanupExactDuplicates()
             }
+        }
+    }
+
+    LaunchedEffect(externalRoute, onboardingDone, locked) {
+        if (externalRoute != null && onboardingDone == true && locked == false) {
+            when (externalRoute) {
+                MainActivity.ROUTE_ADD_EXPENSE -> {
+                    editing = null
+                    reviewPrefill = null
+                    screen = Screen.ADD
+                }
+                MainActivity.ROUTE_SUMMARY -> screen = Screen.SUMMARY
+                MainActivity.ROUTE_SPLITS -> screen = Screen.SPLITS
+            }
+            onConsumeExternalRoute()
         }
     }
 
@@ -507,7 +529,7 @@ fun TraceApp(repository: TraceRepository) {
                                         Text(
                                             ".",
                                             style = MaterialTheme.typography.headlineMedium,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = LocalTraceBrandDotColor.current
                                         )
                                     }
                                 }
@@ -1449,6 +1471,8 @@ private fun HomeOverviewCard(
     onChangeBudget: () -> Unit
 ) {
     val dark = LocalTraceDarkTheme.current
+    val layout = LocalTraceLayout.current
+    val cardRadius = layout.shapeStyle.outerRadiusDp.dp
     val warningColor = if (dark) BudgetWarningDark else BudgetWarning
     val warningBg = if (dark) BudgetWarningBgDark else BudgetWarningBg
     val overColor = if (dark) BudgetOverDark else BudgetOver
@@ -1465,7 +1489,7 @@ private fun HomeOverviewCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cardRadius),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1488,53 +1512,99 @@ private fun HomeOverviewCard(
                     )
                 }
             }
-            Text(
-                Money.formatPaise(spentPaise),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontFeatureSettings = "tnum"
-                ),
-                maxLines = 1
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(50)
+
+            if (layout.headerStyle == HomeHeaderStyle.COMPACT) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     Text(
-                        "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        Money.formatPaise(spentPaise),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
                     Text(
-                        "${Money.formatPaise(averagePerDayPaise)}/day avg",
+                        "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (receivedPaise > 0L) {
+            } else if (layout.headerStyle == HomeHeaderStyle.BALANCE && budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null) {
+                val left = budgetStatus.leftPaise
+                Text(
+                    if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over",
+                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (left >= 0L) MaterialTheme.colorScheme.onSurface else overColor,
+                    maxLines = 1
+                )
+            } else {
+                Text(
+                    Money.formatPaise(spentPaise),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1
+                )
+            }
+
+            if (layout.headerStyle != HomeHeaderStyle.COMPACT) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (layout.headerStyle == HomeHeaderStyle.BALANCE && budgetPaise != null && budgetPaise > 0L) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "${Money.formatPaise(spentPaise)} spent",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            "+${Money.formatPaise(receivedPaise)} in",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            "${Money.formatPaise(averagePerDayPaise)}/day avg",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (receivedPaise > 0L) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "+${Money.formatPaise(receivedPaise)} in",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1904,6 +1974,8 @@ private fun TransactionRow(
     val categoryColor = CategoryColors.forCategory(tx.category)
     val initial = tx.merchant.trim().firstOrNull()?.uppercase() ?: "?"
 
+    val layout = LocalTraceLayout.current
+    val compactRow = layout.listDensity == ListDensity.DENSE
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1913,13 +1985,15 @@ private fun TransactionRow(
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = if (compactRow) 8.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(if (compactRow) 32.dp else 40.dp)
+                    .clip(RoundedCornerShape(if (compactRow) 8.dp else 16.dp))
                     .background(categoryColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1927,10 +2001,10 @@ private fun TransactionRow(
                     initial,
                     color = categoryColor,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
+                    fontSize = if (compactRow) 14.sp else 16.sp
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(if (compactRow) 8.dp else 16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     tx.merchant.ifBlank { "(no name)" },

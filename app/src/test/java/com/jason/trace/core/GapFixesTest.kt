@@ -326,15 +326,52 @@ class GapFixesTest {
     }
 
     @Test
-    fun `TracePalette exposes 5 distinct color themes and resolves fallback`() {
+    fun `TracePalette exposes 8 distinct color themes and resolves fallback`() {
         val all = com.jason.trace.ui.TracePalette.entries
-        assertEquals(5, all.size)
-        assertEquals(5, all.map { it.id }.toSet().size)
+        assertEquals(8, all.size)
+        assertEquals(8, all.map { it.id }.toSet().size)
         assertEquals(com.jason.trace.ui.TracePalette.LIME, com.jason.trace.ui.TracePalette.fromId("unknown"))
         assertEquals(com.jason.trace.ui.TracePalette.OCEAN, com.jason.trace.ui.TracePalette.fromId("ocean"))
         assertEquals(com.jason.trace.ui.TracePalette.IRIS, com.jason.trace.ui.TracePalette.fromId("iris"))
         assertEquals(com.jason.trace.ui.TracePalette.TERRACOTTA, com.jason.trace.ui.TracePalette.fromId("terracotta"))
         assertEquals(com.jason.trace.ui.TracePalette.TEAL, com.jason.trace.ui.TracePalette.fromId("teal"))
+        assertEquals(com.jason.trace.ui.TracePalette.AMBER, com.jason.trace.ui.TracePalette.fromId("amber"))
+        assertEquals(com.jason.trace.ui.TracePalette.ROSE, com.jason.trace.ui.TracePalette.fromId("rose"))
+        assertEquals(com.jason.trace.ui.TracePalette.SLATE, com.jason.trace.ui.TracePalette.fromId("slate"))
+    }
+
+    @Test
+    fun `SeedColorEngine generates accessible tonal and OLED schemes plus closest icon`() {
+        val parsed = SeedColorEngine.parseHexColor("#FF6F00")
+        assertNotNull(parsed)
+        assertNull(SeedColorEngine.parseHexColor("bad"))
+
+        for (dark in listOf(false, true)) {
+            for (oled in listOf(false, true)) {
+                val scheme = SeedColorEngine.buildTonalScheme(parsed!!, darkTheme = dark, oledBlack = oled)
+                assertTrue(SeedColorEngine.contrastRatio(scheme.primary, scheme.onPrimary) >= 4.5)
+                assertTrue(SeedColorEngine.contrastRatio(scheme.primaryContainer, scheme.onPrimaryContainer) >= 4.5)
+                assertTrue(SeedColorEngine.contrastRatio(scheme.background, scheme.onBackground) >= 7.0)
+                if (dark && oled) {
+                    assertEquals(0xFF000000.toInt(), scheme.background)
+                }
+            }
+        }
+
+        assertEquals("ocean", SeedColorEngine.closestLauncherKey("#1E64C8"))
+        assertEquals("rose", SeedColorEngine.closestLauncherKey("#D81B60"))
+        assertEquals("slate", SeedColorEngine.closestLauncherKey("#707478"))
+    }
+
+    @Test
+    fun `Customization enums resolve saved ids and fall back safely`() {
+        assertEquals(HomeHeaderStyle.COMPACT, HomeHeaderStyle.fromId("compact"))
+        assertEquals(HomeHeaderStyle.BALANCE, HomeHeaderStyle.fromId("balance"))
+        assertEquals(HomeHeaderStyle.GAUGE, HomeHeaderStyle.fromId("missing"))
+        assertEquals(ListDensity.DENSE, ListDensity.fromId("dense"))
+        assertEquals(CardShapeStyle.CRISP, CardShapeStyle.fromId("crisp"))
+        assertEquals(WidgetThemeStyle.OLED, WidgetThemeStyle.fromId("oled"))
+        assertEquals(SurfaceStyle.OLED, SurfaceStyle.fromId("oled"))
     }
 
     @Test

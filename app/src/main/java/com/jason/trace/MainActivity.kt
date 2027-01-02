@@ -1,5 +1,6 @@
 package com.jason.trace
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.WindowManager
@@ -11,6 +12,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import com.jason.trace.core.CardShapeStyle
+import com.jason.trace.core.HomeHeaderStyle
+import com.jason.trace.core.ListDensity
+import com.jason.trace.core.SurfaceStyle
+import com.jason.trace.core.TraceLayoutConfig
 import com.jason.trace.data.TraceDatabase
 import com.jason.trace.data.TraceRepository
 import com.jason.trace.ui.TraceApp
@@ -18,12 +25,14 @@ import com.jason.trace.ui.TracePalette
 import com.jason.trace.ui.TraceTheme
 
 class MainActivity : ComponentActivity() {
+    private val pendingRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingRoute.value = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
         val repository = TraceRepository(TraceDatabase.create(applicationContext).dao(), applicationContext)
         setContent {
-            // Theme choice from About: system (default) / light / dark + 5 color palettes.
             val themeMode by repository
                 .observeSetting(TraceDatabase.KEY_THEME_MODE)
                 .collectAsState(initial = null)
@@ -33,16 +42,39 @@ class MainActivity : ComponentActivity() {
             val palettePref by repository
                 .observeSetting(TraceDatabase.KEY_COLOR_PALETTE)
                 .collectAsState(initial = null)
+            val customAccentPref by repository
+                .observeSetting(TraceDatabase.KEY_CUSTOM_ACCENT_HEX)
+                .collectAsState(initial = null)
+            val surfaceStylePref by repository
+                .observeSetting(TraceDatabase.KEY_SURFACE_STYLE)
+                .collectAsState(initial = null)
+            val headerStylePref by repository
+                .observeSetting(TraceDatabase.KEY_HOME_HEADER_STYLE)
+                .collectAsState(initial = null)
+            val densityPref by repository
+                .observeSetting(TraceDatabase.KEY_LIST_DENSITY)
+                .collectAsState(initial = null)
+            val shapeStylePref by repository
+                .observeSetting(TraceDatabase.KEY_SHAPE_STYLE)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
+
             val dark = when (themeMode) {
                 "dark" -> true
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
             val dynamicColor = dynamicPref != "false"
+            val useCustom = palettePref == "custom" && !customAccentPref.isNullOrBlank()
             val palette = TracePalette.fromId(palettePref)
+            val surfaceStyle = SurfaceStyle.fromId(surfaceStylePref)
+            val layoutConfig = TraceLayoutConfig(
+                headerStyle = HomeHeaderStyle.fromId(headerStylePref),
+                listDensity = ListDensity.fromId(densityPref),
+                shapeStyle = CardShapeStyle.fromId(shapeStylePref)
+            )
             SideEffect {
                 if (appLock == "true") {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -62,9 +94,33 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-            TraceTheme(darkTheme = dark, dynamicColor = dynamicColor, palette = palette) {
-                TraceApp(repository)
+            TraceTheme(
+                darkTheme = dark,
+                dynamicColor = dynamicColor && !useCustom,
+                palette = palette,
+                customSeedHex = if (useCustom) customAccentPref else null,
+                surfaceStyle = surfaceStyle,
+                layoutConfig = layoutConfig
+            ) {
+                TraceApp(
+                    repository = repository,
+                    externalRoute = pendingRoute.value,
+                    onConsumeExternalRoute = { pendingRoute.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_ROUTE)?.let { pendingRoute.value = it }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ROUTE = "extra_open_route"
+        const val ROUTE_ADD_EXPENSE = "add_expense"
+        const val ROUTE_SUMMARY = "summary"
+        const val ROUTE_SPLITS = "splits"
     }
 }

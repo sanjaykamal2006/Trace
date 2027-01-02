@@ -144,7 +144,7 @@ fun OnboardingScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Trace", style = MaterialTheme.typography.headlineLarge)
-                Text(".", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+                Text(".", style = MaterialTheme.typography.headlineLarge, color = LocalTraceBrandDotColor.current)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

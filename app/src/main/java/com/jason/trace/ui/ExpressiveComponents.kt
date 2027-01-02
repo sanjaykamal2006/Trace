@@ -440,17 +440,23 @@ fun PixelSwitch(
     )
 }
 
-fun segmentedShape(index: Int, count: Int): RoundedCornerShape = when {
-    count <= 1 -> RoundedCornerShape(24.dp)
-    index == 0 -> RoundedCornerShape(
-        topStart = 24.dp, topEnd = 24.dp,
-        bottomStart = 8.dp, bottomEnd = 8.dp
-    )
-    index == count - 1 -> RoundedCornerShape(
-        topStart = 8.dp, topEnd = 8.dp,
-        bottomStart = 24.dp, bottomEnd = 24.dp
-    )
-    else -> RoundedCornerShape(8.dp)
+@Composable
+fun segmentedShape(index: Int, count: Int): RoundedCornerShape {
+    val style = LocalTraceLayout.current.shapeStyle
+    val outer = style.outerRadiusDp.dp
+    val inner = style.innerRadiusDp.dp
+    return when {
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(
+            topStart = outer, topEnd = outer,
+            bottomStart = inner, bottomEnd = inner
+        )
+        index == count - 1 -> RoundedCornerShape(
+            topStart = inner, topEnd = inner,
+            bottomStart = outer, bottomEnd = outer
+        )
+        else -> RoundedCornerShape(inner)
+    }
 }
 
 @Composable

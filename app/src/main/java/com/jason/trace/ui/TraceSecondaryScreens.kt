@@ -89,15 +89,21 @@ import com.jason.trace.core.BackupCrypto
 import com.jason.trace.core.BackupData
 import com.jason.trace.core.BackupException
 import com.jason.trace.core.BillSplit
+import com.jason.trace.core.CardShapeStyle
 import com.jason.trace.core.Categories
 import com.jason.trace.core.CsvExport
 import com.jason.trace.core.CsvImport
 import com.jason.trace.core.Direction
 import com.jason.trace.core.EmailPresets
+import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ImapAccount
+import com.jason.trace.core.ListDensity
 import com.jason.trace.core.Money
 import com.jason.trace.core.PdfStatementImport
+import com.jason.trace.core.SeedColorEngine
+import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.TxSnapshot
+import com.jason.trace.core.WidgetThemeStyle
 import com.jason.trace.core.XlsImport
 import com.jason.trace.core.XlsxImport
 import com.jason.trace.email.EmailSyncWorker
@@ -344,6 +350,33 @@ internal fun AboutScreen(
     val palettePref by repository
         .observeSetting(TraceDatabase.KEY_COLOR_PALETTE)
         .collectAsState(initial = null)
+    val customAccentPref by repository
+        .observeSetting(TraceDatabase.KEY_CUSTOM_ACCENT_HEX)
+        .collectAsState(initial = null)
+    val surfaceStylePref by repository
+        .observeSetting(TraceDatabase.KEY_SURFACE_STYLE)
+        .collectAsState(initial = null)
+    val headerStylePref by repository
+        .observeSetting(TraceDatabase.KEY_HOME_HEADER_STYLE)
+        .collectAsState(initial = null)
+    val densityPref by repository
+        .observeSetting(TraceDatabase.KEY_LIST_DENSITY)
+        .collectAsState(initial = null)
+    val shapeStylePref by repository
+        .observeSetting(TraceDatabase.KEY_SHAPE_STYLE)
+        .collectAsState(initial = null)
+    val matchAppIconPref by repository
+        .observeSetting(TraceDatabase.KEY_MATCH_APP_ICON)
+        .collectAsState(initial = null)
+    val manualAppIconPref by repository
+        .observeSetting(TraceDatabase.KEY_MANUAL_APP_ICON)
+        .collectAsState(initial = null)
+    val widgetThemePref by repository
+        .observeSetting(TraceDatabase.KEY_WIDGET_THEME)
+        .collectAsState(initial = null)
+    val widgetPrivacyPref by repository
+        .observeSetting(TraceDatabase.KEY_WIDGET_PRIVACY_HIDE)
+        .collectAsState(initial = null)
     var alertsOn by remember { mutableStateOf(true) }
     var lastBackupAt by remember { mutableStateOf<Long?>(null) }
     var lastAutoBackupAt by remember { mutableStateOf<Long?>(null) }
@@ -368,6 +401,9 @@ internal fun AboutScreen(
     var showDataSheet by remember { mutableStateOf(false) }
     var showSecuritySheet by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
+    var showCustomAccentSheet by remember { mutableStateOf(false) }
+    var showLayoutStudioSheet by remember { mutableStateOf(false) }
+    var showWidgetStudioSheet by remember { mutableStateOf(false) }
     var emailSyncBusy by remember { mutableStateOf(false) }
     var emailSyncStatus by remember { mutableStateOf<String?>(null) }
 
@@ -714,109 +750,304 @@ internal fun AboutScreen(
 
         Spacer(Modifier.height(24.dp))
         Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-            SectionLabel("Appearance")
+            SectionLabel("Appearance & studio")
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = segmentedShape(0, 1),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        val darkNow = LocalTraceDarkTheme.current
+        val activePalette = TracePalette.fromId(palettePref)
+        val useCustom = palettePref == "custom" && SeedColorEngine.parseHexColor(customAccentPref) != null
+        val dynamicActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicPref != "false" && !useCustom
+        val surfaceStyle = SurfaceStyle.fromId(surfaceStylePref)
+        val headerStyle = HomeHeaderStyle.fromId(headerStylePref)
+        val listDensity = ListDensity.fromId(densityPref)
+        val shapeStyle = CardShapeStyle.fromId(shapeStylePref)
+        val matchAppIcon = matchAppIconPref != "false"
+        val resolvedIconKey = AppIconManager.resolveKey(
+            matchTheme = matchAppIcon,
+            manualKey = manualAppIconPref,
+            paletteId = palettePref,
+            customHex = customAccentPref,
+            dynamicColorEnabled = dynamicActive
+        )
+        val widgetTheme = WidgetThemeStyle.fromId(widgetThemePref)
+        val widgetPrivacyHide = widgetPrivacyPref == "true"
+
+        fun syncLauncherIcon(nextMatch: Boolean = matchAppIcon, nextPaletteId: String? = palettePref, nextCustomHex: String? = customAccentPref, nextDynamic: Boolean = dynamicActive) {
+            val key = AppIconManager.resolveKey(nextMatch, manualAppIconPref, nextPaletteId, nextCustomHex, nextDynamic)
+            AppIconManager.applyIconKey(context, key)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(0, 3),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                PixelPrefRow(
-                    icon = TraceIconKind.PALETTE,
-                    title = "Theme",
-                    subtitle = "App theme & accent"
-                )
-                val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
-                val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
-                ExpressiveSegmentedRow(
-                    options = modes,
-                    selected = currentMode,
-                    label = { it.second },
-                    onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
-                )
-                val darkNow = LocalTraceDarkTheme.current
-                val activePalette = TracePalette.fromId(palettePref)
-                val dynamicActive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicPref != "false"
-                Spacer(Modifier.height(8.dp))
-                SectionLabel("Accent color")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TracePalette.entries.forEach { palette ->
-                        val selected = !dynamicActive && activePalette == palette
-                        val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
-                        Surface(
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    scope.launch {
-                                        repository.setColorPalette(palette.id)
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            repository.setDynamicColorEnabled(false)
+                    PixelPrefRow(
+                        icon = TraceIconKind.PALETTE,
+                        title = "Theme & accent colors",
+                        subtitle = if (useCustom) "Custom ${customAccentPref.orEmpty()}"
+                        else if (dynamicActive) "Pixel wallpaper (Material You)"
+                        else "${activePalette.label} · ${surfaceStyle.label}"
+                    )
+                    val modes = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+                    val currentMode = modes.firstOrNull { it.first == themeMode } ?: modes[0]
+                    ExpressiveSegmentedRow(
+                        options = modes,
+                        selected = currentMode,
+                        label = { it.second },
+                        onSelect = { chosen -> scope.launch { repository.setThemeMode(chosen.first) } }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SectionLabel("8 curated accents + custom color")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(TracePalette.entries) { palette ->
+                            val selected = !dynamicActive && !useCustom && activePalette == palette
+                            val swatchColor = if (darkNow) palette.darkSwatch else palette.lightSwatch
+                            Surface(
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        scope.launch {
+                                            repository.setColorPalette(palette.id)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                repository.setDynamicColorEnabled(false)
+                                            }
+                                            syncLauncherIcon(
+                                                nextPaletteId = palette.id,
+                                                nextCustomHex = null,
+                                                nextDynamic = false
+                                            )
                                         }
                                     }
-                                }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(swatchColor),
-                                    contentAlignment = Alignment.Center
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            TraceVectorIcon(
+                                                kind = TraceIconKind.CHECK,
+                                                size = 16.dp,
+                                                tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        palette.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            val customSwatch = SeedColorEngine.parseHexColor(customAccentPref)?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.tertiary
+                            Surface(
+                                color = if (useCustom) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { showCustomAccentSheet = true }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(customSwatch),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         TraceVectorIcon(
-                                            kind = TraceIconKind.CHECK,
+                                            kind = TraceIconKind.EDIT,
                                             size = 16.dp,
-                                            tint = if (darkNow) Color(0xFF11140F) else Color.White
+                                            tint = Color.White
                                         )
                                     }
+                                    Text(
+                                        "Custom",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (useCustom) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
                                 }
-                                Text(
-                                    palette.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
                             }
                         }
                     }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Pixel wallpaper colors (Material You)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PixelSwitch(
+                                checked = dynamicPref != "false",
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        repository.setDynamicColorEnabled(enabled)
+                                        if (enabled && palettePref == "custom") {
+                                            repository.setColorPalette(TracePalette.LIME.id)
+                                        }
+                                        syncLauncherIcon(nextDynamic = enabled)
+                                    }
+                                }
+                            )
+                        }
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Pixel wallpaper colors (Material You)",
+                            "Pure OLED black dark surfaces",
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
                         PixelSwitch(
-                            checked = dynamicPref != "false",
-                            onCheckedChange = { enabled ->
-                                scope.launch { repository.setDynamicColorEnabled(enabled) }
+                            checked = surfaceStyle == SurfaceStyle.OLED,
+                            onCheckedChange = { oled ->
+                                scope.launch {
+                                    repository.setSurfaceStyle(
+                                        if (oled) SurfaceStyle.OLED.id else SurfaceStyle.TONAL.id
+                                    )
+                                }
                             }
                         )
                     }
                 }
             }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(1, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(1, 3))
+                    .clickable { showLayoutStudioSheet = true }
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.FILTER,
+                        title = "UI layouts & matching app icon",
+                        subtitle = "${headerStyle.label} · ${listDensity.label} rows · ${AppIconManager.variantForKey(resolvedIconKey).label} icon",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 3))
+                    .clickable { showWidgetStudioSheet = true }
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SUMMARY,
+                        title = "Home screen widgets (4 styles)",
+                        subtitle = "${widgetTheme.label}${if (widgetPrivacyHide) " · Hidden ₹" else ""} · Preview & pin resizable widgets",
+                        trailing = {
+                            TraceVectorIcon(
+                                kind = TraceIconKind.CHEVRON_RIGHT,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        if (showCustomAccentSheet) {
+            CustomAccentSheet(
+                initialHex = customAccentPref,
+                surfaceStyle = surfaceStyle,
+                onDismiss = { showCustomAccentSheet = false },
+                onSave = { hex, surf ->
+                    showCustomAccentSheet = false
+                    scope.launch {
+                        repository.setCustomAccentHex(hex)
+                        repository.setColorPalette("custom")
+                        repository.setSurfaceStyle(surf.id)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            repository.setDynamicColorEnabled(false)
+                        }
+                        syncLauncherIcon(
+                            nextPaletteId = "custom",
+                            nextCustomHex = hex,
+                            nextDynamic = false
+                        )
+                    }
+                }
+            )
+        }
+
+        if (showLayoutStudioSheet) {
+            LayoutAndIconStudioSheet(
+                repository = repository,
+                headerStyle = headerStyle,
+                listDensity = listDensity,
+                shapeStyle = shapeStyle,
+                matchAppIcon = matchAppIcon,
+                activeIconKey = resolvedIconKey,
+                autoMatchedIconKey = AppIconManager.resolveKey(
+                    matchTheme = true,
+                    manualKey = manualAppIconPref,
+                    paletteId = palettePref,
+                    customHex = customAccentPref,
+                    dynamicColorEnabled = dynamicActive
+                ),
+                onDismiss = { showLayoutStudioSheet = false }
+            )
+        }
+
+        if (showWidgetStudioSheet) {
+            WidgetStudioSheet(
+                repository = repository,
+                widgetTheme = widgetTheme,
+                privacyHide = widgetPrivacyHide,
+                paletteKey = palettePref,
+                customHex = customAccentPref,
+                surfaceStyle = surfaceStyle,
+                onDismiss = { showWidgetStudioSheet = false }
+            )
         }
 
         if (importState is ImportState.Running) {
@@ -2162,7 +2393,7 @@ internal fun LockScreen(error: String?, onUnlock: () -> Unit) {
             Text(
                 ".",
                 style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = LocalTraceBrandDotColor.current
             )
         }
         Spacer(Modifier.height(8.dp))

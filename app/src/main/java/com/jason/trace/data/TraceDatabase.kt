@@ -347,7 +347,16 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_BUDGET_ALERT_SENT = "budget_alert_sent"
         const val KEY_THEME_MODE = "theme_mode" // system | light | dark
         const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
-        const val KEY_COLOR_PALETTE = "color_palette" // lime | ocean | iris | terracotta | teal
+        const val KEY_COLOR_PALETTE = "color_palette" // lime | ocean | iris | terracotta | teal | amber | rose | slate | custom
+        const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
+        const val KEY_SURFACE_STYLE = "surface_style" // tonal | oled
+        const val KEY_HOME_HEADER_STYLE = "home_header_style" // gauge | compact | balance
+        const val KEY_LIST_DENSITY = "list_density" // cozy | dense
+        const val KEY_SHAPE_STYLE = "shape_style" // pixel | crisp
+        const val KEY_MATCH_APP_ICON = "match_app_icon" // true | false
+        const val KEY_MANUAL_APP_ICON = "manual_app_icon" // lime..slate
+        const val KEY_WIDGET_THEME = "widget_theme" // match | oled | light | accent
+        const val KEY_WIDGET_PRIVACY_HIDE = "widget_privacy_hide" // true | false
         const val KEY_PROFILE_NAME = "profile_name"
         const val KEY_PROFILE_BIO = "profile_bio"
         const val KEY_PROFILE_PHOTO = "profile_photo_uri"
@@ -563,14 +572,55 @@ class TraceRepository(
 
     fun observeSetting(key: String): Flow<String?> = dao.observeSetting(key)
 
-    suspend fun setThemeMode(mode: String) =
+    suspend fun setThemeMode(mode: String) {
         putSetting(TraceDatabase.KEY_THEME_MODE, mode)
+        notifyWidget()
+    }
 
-    suspend fun setDynamicColorEnabled(enabled: Boolean) =
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
         putSetting(TraceDatabase.KEY_DYNAMIC_COLOR, enabled.toString())
+        notifyWidget()
+    }
 
-    suspend fun setColorPalette(paletteId: String) =
+    suspend fun setColorPalette(paletteId: String) {
         putSetting(TraceDatabase.KEY_COLOR_PALETTE, paletteId)
+        notifyWidget()
+    }
+
+    suspend fun setCustomAccentHex(hex: String) {
+        putSetting(TraceDatabase.KEY_CUSTOM_ACCENT_HEX, hex)
+        notifyWidget()
+    }
+
+    suspend fun setSurfaceStyle(styleId: String) {
+        putSetting(TraceDatabase.KEY_SURFACE_STYLE, styleId)
+        notifyWidget()
+    }
+
+    suspend fun setHomeHeaderStyle(styleId: String) =
+        putSetting(TraceDatabase.KEY_HOME_HEADER_STYLE, styleId)
+
+    suspend fun setListDensity(densityId: String) =
+        putSetting(TraceDatabase.KEY_LIST_DENSITY, densityId)
+
+    suspend fun setShapeStyle(shapeId: String) =
+        putSetting(TraceDatabase.KEY_SHAPE_STYLE, shapeId)
+
+    suspend fun setMatchAppIcon(enabled: Boolean) =
+        putSetting(TraceDatabase.KEY_MATCH_APP_ICON, enabled.toString())
+
+    suspend fun setManualAppIcon(iconKey: String) =
+        putSetting(TraceDatabase.KEY_MANUAL_APP_ICON, iconKey)
+
+    suspend fun setWidgetTheme(themeId: String) {
+        putSetting(TraceDatabase.KEY_WIDGET_THEME, themeId)
+        notifyWidget()
+    }
+
+    suspend fun setWidgetPrivacyHide(hide: Boolean) {
+        putSetting(TraceDatabase.KEY_WIDGET_PRIVACY_HIDE, hide.toString())
+        notifyWidget()
+    }
 
     suspend fun setProfile(name: String, bio: String) {
         putSetting(TraceDatabase.KEY_PROFILE_NAME, name)

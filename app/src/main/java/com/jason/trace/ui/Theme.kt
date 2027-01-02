@@ -25,6 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jason.trace.R
+import com.jason.trace.core.CardShapeStyle
+import com.jason.trace.core.SeedColorEngine
+import com.jason.trace.core.SurfaceStyle
+import com.jason.trace.core.TonalSchemeArgb
+import com.jason.trace.core.TraceLayoutConfig
 
 /**
  * Trace Android 16-18 Pixel Expressive theme.
@@ -48,24 +53,102 @@ val BudgetOver = Color(0xFFBA1A1A)
 val BudgetOverDark = Color(0xFFFFB4AB)
 
 val LocalTraceDarkTheme = staticCompositionLocalOf { false }
+val LocalTraceLayout = staticCompositionLocalOf { TraceLayoutConfig() }
+val LocalTraceBrandDotColor = staticCompositionLocalOf { TraceLime }
 
 enum class TracePalette(
     val id: String,
     val label: String,
     val lightSwatch: Color,
-    val darkSwatch: Color
+    val darkSwatch: Color,
+    val seedArgb: Int
 ) {
-    LIME("lime", "Lime", Color(0xFF2A6317), Color(0xFF9FE870)),
-    OCEAN("ocean", "Ocean", Color(0xFF1A5699), Color(0xFFA8C7FA)),
-    IRIS("iris", "Iris", Color(0xFF5E3F99), Color(0xFFCFBCFF)),
-    TERRACOTTA("terracotta", "Clay", Color(0xFF934824), Color(0xFFFFB596)),
-    TEAL("teal", "Teal", Color(0xFF00685A), Color(0xFF7AD8C5));
+    LIME("lime", "Lime", Color(0xFF2A6317), Color(0xFF9FE870), 0xFF2A6317.toInt()),
+    OCEAN("ocean", "Ocean", Color(0xFF1A5699), Color(0xFFA8C7FA), 0xFF1A5699.toInt()),
+    IRIS("iris", "Iris", Color(0xFF5E3F99), Color(0xFFCFBCFF), 0xFF5E3F99.toInt()),
+    TERRACOTTA("terracotta", "Clay", Color(0xFF934824), Color(0xFFFFB596), 0xFF934824.toInt()),
+    TEAL("teal", "Teal", Color(0xFF00685A), Color(0xFF7AD8C5), 0xFF00685A.toInt()),
+    AMBER("amber", "Amber", Color(0xFF8A5300), Color(0xFFFFB951), 0xFFB87000.toInt()),
+    ROSE("rose", "Rose", Color(0xFF9E2A5B), Color(0xFFFFB1C8), 0xFFC23B72.toInt()),
+    SLATE("slate", "Slate", Color(0xFF3E4753), Color(0xFFC4CCD8), 0xFF536070.toInt());
 
     companion object {
         fun fromId(id: String?): TracePalette =
             entries.firstOrNull { it.id == id } ?: LIME
     }
 }
+
+private fun tonalToLightColorScheme(t: TonalSchemeArgb): androidx.compose.material3.ColorScheme =
+    lightColorScheme(
+        primary = Color(t.primary),
+        onPrimary = Color(t.onPrimary),
+        primaryContainer = Color(t.primaryContainer),
+        onPrimaryContainer = Color(t.onPrimaryContainer),
+        secondary = Color(t.secondary),
+        onSecondary = Color(t.onSecondary),
+        secondaryContainer = Color(t.secondaryContainer),
+        onSecondaryContainer = Color(t.onSecondaryContainer),
+        tertiary = Color(t.primary),
+        onTertiary = Color(t.onPrimary),
+        tertiaryContainer = Color(t.primaryContainer),
+        onTertiaryContainer = Color(t.onPrimaryContainer),
+        background = Color(t.background),
+        onBackground = Color(t.onBackground),
+        surface = Color(t.surface),
+        onSurface = Color(t.onSurface),
+        surfaceVariant = Color(t.surfaceVariant),
+        onSurfaceVariant = Color(t.onSurfaceVariant),
+        surfaceContainerLowest = Color(t.surfaceContainerLowest),
+        surfaceContainerLow = Color(t.surfaceContainerLow),
+        surfaceContainer = Color(t.surfaceContainer),
+        surfaceContainerHigh = Color(t.surfaceContainerHigh),
+        surfaceContainerHighest = Color(t.surfaceContainerHighest),
+        outline = Color(t.outline),
+        outlineVariant = Color(t.outlineVariant),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+        inverseSurface = Color(t.inverseSurface),
+        inverseOnSurface = Color(t.inverseOnSurface),
+        inversePrimary = Color(t.inversePrimary)
+    )
+
+private fun tonalToDarkColorScheme(t: TonalSchemeArgb): androidx.compose.material3.ColorScheme =
+    darkColorScheme(
+        primary = Color(t.primary),
+        onPrimary = Color(t.onPrimary),
+        primaryContainer = Color(t.primaryContainer),
+        onPrimaryContainer = Color(t.onPrimaryContainer),
+        secondary = Color(t.secondary),
+        onSecondary = Color(t.onSecondary),
+        secondaryContainer = Color(t.secondaryContainer),
+        onSecondaryContainer = Color(t.onSecondaryContainer),
+        tertiary = Color(t.primary),
+        onTertiary = Color(t.onPrimary),
+        tertiaryContainer = Color(t.primaryContainer),
+        onTertiaryContainer = Color(t.onPrimaryContainer),
+        background = Color(t.background),
+        onBackground = Color(t.onBackground),
+        surface = Color(t.surface),
+        onSurface = Color(t.onSurface),
+        surfaceVariant = Color(t.surfaceVariant),
+        onSurfaceVariant = Color(t.onSurfaceVariant),
+        surfaceContainerLowest = Color(t.surfaceContainerLowest),
+        surfaceContainerLow = Color(t.surfaceContainerLow),
+        surfaceContainer = Color(t.surfaceContainer),
+        surfaceContainerHigh = Color(t.surfaceContainerHigh),
+        surfaceContainerHighest = Color(t.surfaceContainerHighest),
+        outline = Color(t.outline),
+        outlineVariant = Color(t.outlineVariant),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF410002),
+        errorContainer = Color(0xFF5C1414),
+        onErrorContainer = Color(0xFFFFDAD6),
+        inverseSurface = Color(t.inverseSurface),
+        inverseOnSurface = Color(t.inverseOnSurface),
+        inversePrimary = Color(t.inversePrimary)
+    )
 
 private val OceanLightColors = lightColorScheme(
     primary = Color(0xFF1A5699),
@@ -575,13 +658,22 @@ private val TraceTypography = Typography(
     )
 )
 
-private val TraceShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(24.dp)
-)
+private fun shapesFor(style: CardShapeStyle): Shapes = when (style) {
+    CardShapeStyle.CRISP -> Shapes(
+        extraSmall = RoundedCornerShape(4.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(24.dp)
+    )
+    CardShapeStyle.PIXEL -> Shapes(
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(24.dp),
+        extraLarge = RoundedCornerShape(24.dp)
+    )
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -589,13 +681,26 @@ fun TraceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     palette: TracePalette = TracePalette.LIME,
+    customSeedHex: String? = null,
+    surfaceStyle: SurfaceStyle = SurfaceStyle.TONAL,
+    layoutConfig: TraceLayoutConfig = TraceLayoutConfig(),
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
+    val customSeedArgb = SeedColorEngine.parseHexColor(customSeedHex)
+    val useOled = surfaceStyle == SurfaceStyle.OLED
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context)
             else dynamicLightColorScheme(context)
+        }
+        customSeedArgb != null -> {
+            val tokens = SeedColorEngine.buildTonalScheme(customSeedArgb, darkTheme, useOled)
+            if (darkTheme) tonalToDarkColorScheme(tokens) else tonalToLightColorScheme(tokens)
+        }
+        palette == TracePalette.AMBER || palette == TracePalette.ROSE || palette == TracePalette.SLATE -> {
+            val tokens = SeedColorEngine.buildTonalScheme(palette.seedArgb, darkTheme, useOled)
+            if (darkTheme) tonalToDarkColorScheme(tokens) else tonalToLightColorScheme(tokens)
         }
         palette == TracePalette.OCEAN -> if (darkTheme) OceanDarkColors else OceanLightColors
         palette == TracePalette.IRIS -> if (darkTheme) IrisDarkColors else IrisLightColors
@@ -604,11 +709,40 @@ fun TraceTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    CompositionLocalProvider(LocalTraceDarkTheme provides darkTheme) {
+    val colorScheme = if (useOled && darkTheme && customSeedArgb == null &&
+        palette !in setOf(TracePalette.AMBER, TracePalette.ROSE, TracePalette.SLATE)
+    ) {
+        baseScheme.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF101211),
+            surfaceVariant = Color(0xFF181B19),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF0B0D0C),
+            surfaceContainer = Color(0xFF121513),
+            surfaceContainerHigh = Color(0xFF1B1F1C),
+            surfaceContainerHighest = Color(0xFF252A27)
+        )
+    } else if (useOled && !darkTheme && customSeedArgb == null &&
+        palette !in setOf(TracePalette.AMBER, TracePalette.ROSE, TracePalette.SLATE)
+    ) {
+        baseScheme.copy(
+            background = Color(0xFFFFFFFF),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFF6F8FA)
+        )
+    } else {
+        baseScheme
+    }
+    val brandDotColor = colorScheme.primary
+    CompositionLocalProvider(
+        LocalTraceDarkTheme provides darkTheme,
+        LocalTraceLayout provides layoutConfig,
+        LocalTraceBrandDotColor provides brandDotColor
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             typography = TraceTypography,
-            shapes = TraceShapes,
+            shapes = shapesFor(layoutConfig.shapeStyle),
             content = content
         )
     }
