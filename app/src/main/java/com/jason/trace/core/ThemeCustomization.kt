@@ -22,13 +22,31 @@ enum class SurfaceStyle(val id: String, val label: String) {
 }
 
 enum class HomeHeaderStyle(val id: String, val label: String, val subtitle: String) {
-    GAUGE("gauge", "Budget gauge", "Hero spend with full progress & daily safe pace"),
-    COMPACT("compact", "Compact strip", "Slim summary header so transactions start higher"),
-    BALANCE("balance", "Remaining first", "Highlights how much budget is left this month");
+    RING("ring", "Ring gauge", "Circular ring + safe/day"),
+    SPEEDOMETER("speedometer", "Speedometer", "Semi-circular gauge arc"),
+    BENTO("bento", "Bento split", "Spent & left side-by-side"),
+    METER("meter", "Wavy meter", "Hero total + wavy bar"),
+    COMPACT("compact", "Mini strip", "1-row glance bar");
 
     companion object {
-        fun fromId(id: String?): HomeHeaderStyle =
-            entries.firstOrNull { it.id == id } ?: GAUGE
+        fun fromId(id: String?): HomeHeaderStyle = when (id) {
+            "gauge", "ring" -> RING
+            "speedometer" -> SPEEDOMETER
+            "balance", "bento" -> BENTO
+            "meter" -> METER
+            "compact" -> COMPACT
+            else -> RING
+        }
+    }
+}
+
+enum class RowBadgeStyle(val id: String, val label: String) {
+    ICONS("icons", "Category icons"),
+    INITIALS("initials", "Initials");
+
+    companion object {
+        fun fromId(id: String?): RowBadgeStyle =
+            entries.firstOrNull { it.id == id } ?: ICONS
     }
 }
 
@@ -137,14 +155,15 @@ fun computeResponsiveScale(
 }
 
 data class TraceLayoutConfig(
-    val headerStyle: HomeHeaderStyle = HomeHeaderStyle.GAUGE,
+    val headerStyle: HomeHeaderStyle = HomeHeaderStyle.RING,
     val listDensity: ListDensity = ListDensity.COZY,
     val shapeStyle: CardShapeStyle = CardShapeStyle.PIXEL,
     val navBarStyle: NavBarStyle = NavBarStyle.ROOMY,
     val navAutoHide: Boolean = true,
     val swipeTabsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val displayScaleMode: DisplayScaleMode = DisplayScaleMode.COMPACT
+    val displayScaleMode: DisplayScaleMode = DisplayScaleMode.COMPACT,
+    val rowBadgeStyle: RowBadgeStyle = RowBadgeStyle.ICONS
 )
 
 data class TonalSchemeArgb(

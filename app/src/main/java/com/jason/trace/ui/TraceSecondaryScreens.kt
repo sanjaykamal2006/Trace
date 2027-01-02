@@ -656,15 +656,12 @@ internal fun AboutScreen(
         val captureSummary = buildString {
             append(if (autoTrackingEnabled == true) "SMS On" else "SMS Off")
             append(" · ")
-            append(if (listenerOn) "Notifications On" else "Notifications Off")
+            append(if (listenerOn) "Alerts On" else "Alerts Off")
             if (imapAccounts.isNotEmpty()) append(" · ${imapAccounts.size} email")
         }
-        val dataSummary = buildString {
-            append("PDF, Excel & CSV · ${transactions.size} entries")
-            if (autoBackupOn) append(" · Auto snapshot on")
-        }
+        val dataSummary = "${transactions.size} entries${if (autoBackupOn) " · Auto backup" else ""}"
         val securitySummary =
-            "Budget alerts ${if (alertsOn) "On" else "Off"} · App lock ${if (appLockEnabled) "On" else "Off"}"
+            "Alerts ${if (alertsOn) "On" else "Off"} · Lock ${if (appLockEnabled) "On" else "Off"}"
         val splitBalances = remember(splitShares) {
             BillSplit.balances(
                 splitShares.map { BillSplit.Share(it.personName, it.amountPaise) },
@@ -685,7 +682,7 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SMS,
-                        title = "Capture & auto-tracking",
+                        title = "Auto-tracking",
                         subtitle = captureSummary,
                         trailing = {
                             Row(
@@ -728,12 +725,8 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.FILTER,
-                        title = "Merchant aliases & rules",
-                        subtitle = if (merchantRules.isEmpty()) {
-                            "Auto-rename messy UPI handles, categorize & flag bills"
-                        } else {
-                            "${merchantRules.size} active rule${if (merchantRules.size == 1) "" else "s"}"
-                        },
+                        title = "Merchant rules",
+                        subtitle = if (merchantRules.isEmpty()) "Rename & auto-tag" else "${merchantRules.size} rule${if (merchantRules.size == 1) "" else "s"}",
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -758,9 +751,9 @@ internal fun AboutScreen(
                         icon = TraceIconKind.SPLIT,
                         title = "Split bills",
                         subtitle = if (splitOwedTotal > 0L) {
-                            "${Money.formatPaise(splitOwedTotal)} owed across ${splitBalances.size} friend${if (splitBalances.size == 1) "" else "s"}"
+                            "${Money.formatPaise(splitOwedTotal)} owed"
                         } else {
-                            "Split shared expenses or settle balances"
+                            "Group balances"
                         },
                         trailing = {
                             TraceVectorIcon(
@@ -784,9 +777,9 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.UPLOAD_FILE,
-                        title = "Statements, backups & data",
+                        title = "Backups & data",
                         subtitle = if (backupOverdue) {
-                            "Backup recommended — tap to export .tracebackup"
+                            "Backup due"
                         } else {
                             dataSummary
                         },
@@ -813,7 +806,7 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.LOCK,
-                        title = "Alerts, battery & app lock",
+                        title = "Security & alerts",
                         subtitle = securitySummary,
                         trailing = {
                             TraceVectorIcon(
@@ -837,8 +830,8 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SHIELD,
-                        title = "App tour & quick setup",
-                        subtitle = "Replay the 3-step feature overview and permission guide",
+                        title = "App tour",
+                        subtitle = "Permissions & guide",
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -1085,8 +1078,8 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.FILTER,
-                        title = "UI layouts & matching app icon",
-                        subtitle = "${headerStyle.label} · ${listDensity.label} rows · ${AppIconManager.variantForKey(resolvedIconKey).label} icon",
+                        title = "Layout & icon",
+                        subtitle = "${headerStyle.label} · ${AppIconManager.variantForKey(resolvedIconKey).label}",
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -1109,8 +1102,8 @@ internal fun AboutScreen(
                 Box(Modifier.padding(16.dp)) {
                     PixelPrefRow(
                         icon = TraceIconKind.SUMMARY,
-                        title = "Home screen widgets (6 styles)",
-                        subtitle = "${widgetTheme.label}${if (widgetPrivacyHide) " · Hidden ₹" else ""} · Preview & pin resizable widgets",
+                        title = "Widgets",
+                        subtitle = "7 styles · ${widgetTheme.label}${if (widgetPrivacyHide) " · Hidden ₹" else ""}",
                         trailing = {
                             TraceVectorIcon(
                                 kind = TraceIconKind.CHEVRON_RIGHT,
@@ -2887,6 +2880,7 @@ internal fun EmailInboxesSheet(
     var selectedPreset by remember { mutableStateOf(EmailPresets.all.first()) }
     var presetLockedByUser by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
+    var accountLabel by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(accounts.isEmpty()) }
@@ -2898,8 +2892,8 @@ internal fun EmailInboxesSheet(
 
     PixelBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Email bank sync (IMAP)",
-        subtitle = "Never miss under-₹500 payments when SMS stops or notifications are off."
+        title = "Email bank sync",
+        subtitle = "Catch under-₹500 email alerts automatically."
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -2932,7 +2926,7 @@ internal fun EmailInboxesSheet(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        acct.email,
+                                        if (acct.label.isNotBlank()) "${acct.email} · ${acct.label}" else acct.email,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -3002,6 +2996,13 @@ internal fun EmailInboxesSheet(
                 },
                 placeholder = "Email address (auto-detects Gmail/Outlook/Yahoo)",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            PixelTonalTextField(
+                value = accountLabel,
+                onValueChange = { accountLabel = it },
+                placeholder = "Bank / tag (optional, e.g. Personal · HDFC)",
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -3225,7 +3226,8 @@ internal fun EmailInboxesSheet(
                                 host = resolvedHost,
                                 port = resolvedPort,
                                 email = email.trim(),
-                                appPassword = cleanPassword
+                                appPassword = cleanPassword,
+                                label = accountLabel.trim()
                             )
                         )
                     },

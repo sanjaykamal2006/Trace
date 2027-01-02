@@ -14,7 +14,8 @@ data class ImapAccount(
     val email: String,
     val appPassword: String,
     val lastUid: Long = 0L,
-    val uidValidity: Long = 0L
+    val uidValidity: Long = 0L,
+    val label: String = ""
 )
 
 data class EmailPreset(
@@ -150,7 +151,8 @@ object ImapConfigCodec {
                 clean(a.email),
                 clean(a.appPassword),
                 a.lastUid.toString(),
-                a.uidValidity.toString()
+                a.uidValidity.toString(),
+                clean(a.label)
             ).joinToString(SEP_FIELD)
         }
 
@@ -170,7 +172,8 @@ object ImapConfigCodec {
                 email = email,
                 appPassword = p[5],
                 lastUid = p[6].toLongOrNull() ?: 0L,
-                uidValidity = p.getOrNull(7)?.toLongOrNull() ?: 0L
+                uidValidity = p.getOrNull(7)?.toLongOrNull() ?: 0L,
+                label = p.getOrNull(8)?.trim().orEmpty()
             )
         }
     }

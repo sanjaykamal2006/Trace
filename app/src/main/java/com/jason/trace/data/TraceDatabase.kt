@@ -19,6 +19,7 @@ import com.jason.trace.core.BackupSplit
 import com.jason.trace.core.BackupSplitShare
 import com.jason.trace.core.BackupTransaction
 import com.jason.trace.core.BackupUnparsedSms
+import com.jason.trace.core.BankDetector
 import com.jason.trace.core.Categories
 import com.jason.trace.core.Dedupe
 import com.jason.trace.core.DedupeCandidate
@@ -359,7 +360,8 @@ abstract class TraceDatabase : RoomDatabase() {
         const val KEY_NAV_AUTO_HIDE = "nav_auto_hide" // true | false
         const val KEY_SWIPE_TABS_ENABLED = "swipe_tabs_enabled" // true | false
         const val KEY_HAPTICS_ENABLED = "haptics_enabled" // true | false
-        const val KEY_DISPLAY_SCALE_MODE = "display_scale_mode" // balanced | compact | system
+        const val KEY_DISPLAY_SCALE_MODE = "display_scale_mode" // tiny | small | compact
+        const val KEY_ROW_BADGE_STYLE = "row_badge_style" // icons | initials
         const val KEY_MATCH_APP_ICON = "match_app_icon" // true | false
         const val KEY_MANUAL_APP_ICON = "manual_app_icon" // lime..slate
         const val KEY_WIDGET_THEME = "widget_theme" // match | oled | light | accent
@@ -634,6 +636,9 @@ class TraceRepository(
 
     suspend fun setDisplayScaleMode(modeId: String) =
         putSetting(TraceDatabase.KEY_DISPLAY_SCALE_MODE, modeId)
+
+    suspend fun setRowBadgeStyle(styleId: String) =
+        putSetting(TraceDatabase.KEY_ROW_BADGE_STYLE, styleId)
 
     suspend fun setMatchAppIcon(enabled: Boolean) =
         putSetting(TraceDatabase.KEY_MATCH_APP_ICON, enabled.toString())
@@ -1493,10 +1498,16 @@ class TraceRepository(
                 } else it
             }
         } else existing.category
+        val nextMode = when {
+            BankDetector.isSpecificPaymentApp(mode) -> mode
+            BankDetector.isSpecificPaymentApp(existing.mode) -> existing.mode
+            else -> existing.mode?.ifBlank { null } ?: mode?.ifBlank { null }
+        }
         dao.updateTransaction(
             existing.copy(
                 merchant = nextMerchant,
                 category = nextCategory,
+                mode = nextMode,
                 utr = existing.utr?.ifBlank { null } ?: candidate.utr?.ifBlank { null },
                 accountLast4 = existing.accountLast4?.ifBlank { null } ?: candidate.accountLast4?.ifBlank { null },
                 sourceSender = existing.sourceSender.ifBlank { sourceSender },

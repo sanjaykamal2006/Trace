@@ -18,6 +18,7 @@ import com.jason.trace.core.DisplayScaleMode
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
 import com.jason.trace.core.NavBarStyle
+import com.jason.trace.core.RowBadgeStyle
 import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.TraceLayoutConfig
 import com.jason.trace.data.TraceDatabase
@@ -94,6 +95,9 @@ class MainActivity : ComponentActivity() {
             val displayScalePref by repository
                 .observeSetting(TraceDatabase.KEY_DISPLAY_SCALE_MODE)
                 .collectAsState(initial = null)
+            val rowBadgePref by repository
+                .observeSetting(TraceDatabase.KEY_ROW_BADGE_STYLE)
+                .collectAsState(initial = null)
             val appLock by repository
                 .observeSetting(TraceDatabase.KEY_APP_LOCK)
                 .collectAsState(initial = null)
@@ -115,7 +119,8 @@ class MainActivity : ComponentActivity() {
                 navAutoHide = navAutoHidePref != "false",
                 swipeTabsEnabled = swipeTabsPref != "false",
                 hapticsEnabled = hapticsPref != "false",
-                displayScaleMode = DisplayScaleMode.fromId(displayScalePref)
+                displayScaleMode = DisplayScaleMode.fromId(displayScalePref),
+                rowBadgeStyle = RowBadgeStyle.fromId(rowBadgePref)
             )
             SideEffect {
                 if (appLock == "true") {

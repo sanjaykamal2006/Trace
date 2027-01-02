@@ -227,4 +227,43 @@ object BankDetector {
         val bank = detectBankName(sourceSender, sourceBody, accountLast4, mode)
         return formatAccountLabel(bank, accountLast4)
     }
+
+    /**
+     * Resolves the payment app or rail ("Google Pay", "PhonePe", "Paytm", "BHIM",
+     * "CRED", "Amazon Pay", "WhatsApp Pay", "Card", "Cash", "UPI", etc.) while
+     * distinguishing app from bank.
+     */
+    fun detectPaymentAppName(
+        sourceSender: String,
+        sourceBody: String,
+        mode: String? = null
+    ): String? {
+        val cleanMode = mode?.trim()?.ifBlank { null }
+        val appFromPkg = NotificationParser.PAYMENT_APPS[sourceSender.trim()]
+        if (appFromPkg != null) return appFromPkg
+        if (cleanMode != null && cleanMode in NotificationParser.PAYMENT_APPS.values) return cleanMode
+        val lower = sourceBody.lowercase()
+        return when {
+            "google pay" in lower || "gpay" in lower || "@okaxis" in lower || "@okicici" in lower ||
+                "@okhdfcbank" in lower || "@oksbi" in lower -> "Google Pay"
+            "phonepe" in lower || "@ybl" in lower || "@ibl" in lower || "@axl" in lower -> "PhonePe"
+            "paytm" in lower || "@ptyes" in lower || "@ptsbi" in lower -> "Paytm"
+            "cred.club" in lower || "cred pay" in lower -> "CRED"
+            "amazon pay" in lower -> "Amazon Pay"
+            "bhim" in lower || "@upi" in lower -> "BHIM"
+            cleanMode.equals("CARD", ignoreCase = true) -> "Card"
+            cleanMode.equals("ATM", ignoreCase = true) -> "ATM Cash"
+            cleanMode.equals("CASH", ignoreCase = true) -> "Cash"
+            cleanMode.equals("NEFT", ignoreCase = true) -> "NEFT"
+            cleanMode.equals("IMPS", ignoreCase = true) -> "IMPS"
+            cleanMode.equals("UPI", ignoreCase = true) || "upi" in lower -> "UPI"
+            else -> cleanMode
+        }
+    }
+
+    fun isSpecificPaymentApp(mode: String?): Boolean {
+        val clean = mode?.trim() ?: return false
+        return clean in NotificationParser.PAYMENT_APPS.values ||
+            clean in setOf("Google Pay", "PhonePe", "Paytm", "BHIM", "CRED", "Amazon Pay", "WhatsApp Pay")
+    }
 }

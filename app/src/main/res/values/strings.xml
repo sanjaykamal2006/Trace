@@ -13,6 +13,8 @@
     <string name="widget_spark_desc">14-day smooth spending curve, today velocity &amp; daily average.</string>
     <string name="widget_quick_label">Trace · Quick Log &amp; Ring</string>
     <string name="widget_quick_desc">Category donut ring with 1-tap Food, Travel, Shop &amp; Other logging.</string>
+    <string name="widget_dual_pill_label">Trace · Dual Pill</string>
+    <string name="widget_dual_pill_desc">Compact 2×1 pill showing Spent on the left and Budget Left or + Log on the right.</string>
     <string name="shortcut_add_short">Add expense</string>
     <string name="shortcut_add_long">Log a new expense</string>
     <string name="shortcut_scan_short">Scan receipt</string>

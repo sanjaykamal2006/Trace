@@ -550,3 +550,308 @@ internal fun SplitUpiQrSheet(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QuickNameSheet(
+    transaction: com.jason.trace.data.TransactionEntity,
+    recentMerchants: List<String>,
+    categories: List<String>,
+    onDismiss: () -> Unit,
+    onOpenFullEdit: () -> Unit,
+    onSave: (merchant: String, category: String, saveRule: Boolean) -> Unit
+) {
+    var merchantInput by remember(transaction.id) { mutableStateOf("") }
+    var selectedCategory by remember(transaction.id) {
+        mutableStateOf(
+            transaction.category
+                .takeIf { it.isNotBlank() && !it.equals(Categories.UNCATEGORISED, ignoreCase = true) }
+                ?: "Other"
+        )
+    }
+    var saveRule by remember(transaction.id) { mutableStateOf(true) }
+
+    val detectedBank = remember(transaction.id) {
+        com.jason.trace.core.BankDetector.detectBankName(
+            transaction.sourceSender,
+            transaction.sourceBody,
+            transaction.accountLast4,
+            transaction.mode
+        )
+    }
+    val paidWithApp = remember(transaction.id) {
+        com.jason.trace.core.BankDetector.detectPaymentAppName(
+            transaction.sourceSender,
+            transaction.sourceBody,
+            transaction.mode
+        )
+    }
+    val timeText = remember(transaction.id) {
+        SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH).format(Date(transaction.timestampMillis))
+    }
+    val quickSuggestions = remember(recentMerchants) {
+        recentMerchants
+            .filter { it.isNotBlank() && !com.jason.trace.core.MerchantMemory.isSentinel(it) }
+            .distinctBy { it.lowercase() }
+            .take(6)
+    }
+
+    PixelBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "Where was ${Money.formatPaise(transaction.amountPaise)} spent?",
+        subtitle = "Trace couldn't spot a payee name in this alert. Name it now so it's never lost."
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BankBrandBadge(bankName = detectedBank, size = 32.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = listOfNotNull(
+                                    com.jason.trace.core.BankDetector.formatAccountLabel(detectedBank, transaction.accountLast4),
+                                    paidWithApp,
+                                    timeText
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (transaction.sourceBody.isNotBlank()) {
+                        Text(
+                            text = transaction.sourceBody.trim(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            PixelTonalTextField(
+                value = merchantInput,
+                onValueChange = { merchantInput = it },
+                placeholder = "Payee or store (e.g. Tea Stall, Zepto, Metro)",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (quickSuggestions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Quick pick")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickSuggestions.forEach { name ->
+                            val picked = merchantInput.equals(name, ignoreCase = true)
+                            Surface(
+                                color = if (picked) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        merchantInput = name
+                                        val inferred = Categories.categorise(name)
+                                        if (!inferred.equals(Categories.UNCATEGORISED, ignoreCase = true)) {
+                                            selectedCategory = inferred
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (picked) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Category")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.take(10).forEach { cat ->
+                        val active = selectedCategory.equals(cat, ignoreCase = true)
+                        Surface(
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { selectedCategory = cat }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TraceVectorIcon(
+                                    kind = categoryIconKind(cat),
+                                    size = 16.dp,
+                                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else CategoryColors.forCategory(cat)
+                                )
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Remember for future alerts",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Auto-tag matching alerts next time",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PixelSwitch(
+                        checked = saveRule,
+                        onCheckedChange = { saveRule = it }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpenFullEdit) { Text("Full edit") }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Later") }
+                    ExpressivePillButton(
+                        enabled = merchantInput.trim().isNotEmpty(),
+                        onClick = { onSave(merchantInput.trim(), selectedCategory, saveRule) },
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
+                    ) {
+                        Text("Save name")
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+internal fun QuickRowActionsSheet(
+    transaction: com.jason.trace.data.TransactionEntity,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onSplit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val label = if (com.jason.trace.core.MerchantMemory.isSentinel(transaction.merchant)) {
+        "Unnamed · ${Money.formatPaise(transaction.amountPaise)}"
+    } else {
+        "${transaction.merchant} · ${Money.formatPaise(transaction.amountPaise)}"
+    }
+    PixelBottomSheet(
+        onDismissRequest = onDismiss,
+        title = label,
+        subtitle = "Quick actions"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(0, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(0, 3))
+                    .clickable(onClick = onEdit)
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.EDIT,
+                        title = "Edit entry",
+                        subtitle = null
+                    )
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(1, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(1, 3))
+                    .clickable(onClick = onSplit)
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.SPLIT,
+                        title = "Split this bill",
+                        subtitle = null
+                    )
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = segmentedShape(2, 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(segmentedShape(2, 3))
+                    .clickable(onClick = onDelete)
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    PixelPrefRow(
+                        icon = TraceIconKind.DELETE,
+                        title = "Delete entry",
+                        subtitle = "Can be undone immediately",
+                        danger = true
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

@@ -31,8 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +74,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -105,6 +109,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -132,6 +138,7 @@ import com.jason.trace.core.Direction
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.Insights
 import com.jason.trace.core.ListDensity
+import com.jason.trace.core.MerchantMemory
 import com.jason.trace.core.MerchantRule
 import com.jason.trace.core.MerchantRuleCodec
 import com.jason.trace.core.Money
@@ -139,6 +146,7 @@ import com.jason.trace.core.MonthSummary
 import com.jason.trace.core.MonthlySummary
 import com.jason.trace.core.NavBarStyle
 import com.jason.trace.core.NotificationParser
+import com.jason.trace.core.RowBadgeStyle
 import com.jason.trace.core.SmsParser
 import com.jason.trace.core.TransactionFilter
 import com.jason.trace.core.TxSnapshot
@@ -759,7 +767,31 @@ fun TraceApp(
                                             onEnableAutoTracking = ::requestSmsPermission,
                                             onOpenGuide = { showOnboardingGuide = true },
                                             onAdd = ::openAdd,
-                                            onEdit = { editing = it; reviewPrefill = null; pushScreen(Screen.ADD) }
+                                            onEdit = { editing = it; reviewPrefill = null; pushScreen(Screen.ADD) },
+                                            onSplitTransaction = { tx ->
+                                                splitPrefill = SplitPrefill(
+                                                    title = tx.merchant.takeIf { it.isNotBlank() && !MerchantMemory.isSentinel(it) } ?: "Shared bill",
+                                                    amountPaise = tx.amountPaise,
+                                                    category = tx.category
+                                                )
+                                                showSplitBuilderSheet = true
+                                                pushScreen(Screen.SPLITS)
+                                            },
+                                            onDeleteTransaction = { deleted ->
+                                                scope.launch {
+                                                    repository.deleteTransaction(deleted)
+                                                    val result = snackbarHostState.showSnackbar(
+                                                        message = "Deleted ${deleted.merchant.ifBlank { "entry" }}",
+                                                        actionLabel = "Undo",
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        repository.addTransaction(deleted)
+                                                    } else {
+                                                        repository.deleteMergedChildren(deleted.id, deleted.receiptUri)
+                                                    }
+                                                }
+                                            }
                                         )
                                         Screen.SUMMARY -> SummaryScreen(
                                             repository = repository,
@@ -851,22 +883,21 @@ fun TraceApp(
                         }
 
                         if (screen == Screen.HOME) {
-                            ExtendedFloatingActionButton(
+                            FloatingActionButton(
                                 onClick = {
                                     haptics.perform(TraceHapticKind.CONFIRM)
                                     openAdd()
                                 },
-                                expanded = homeFabExpanded && effectiveNavVisible,
                                 shape = RoundedCornerShape(16.dp),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                icon = { TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp) },
-                                text = { Text("Add expense", fontWeight = FontWeight.Bold) },
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .navigationBarsPadding()
                                     .padding(end = 16.dp, bottom = fabBottomOffset)
-                            )
+                            ) {
+                                TraceVectorIcon(kind = TraceIconKind.ADD, size = 24.dp)
+                            }
                         } else if (screen == Screen.SPLITS) {
                             ExtendedFloatingActionButton(
                                 onClick = {
@@ -1098,7 +1129,9 @@ private fun HomeScreen(
     onEnableAutoTracking: () -> Unit,
     onOpenGuide: () -> Unit,
     onAdd: () -> Unit,
-    onEdit: (TransactionEntity) -> Unit
+    onEdit: (TransactionEntity) -> Unit,
+    onSplitTransaction: (TransactionEntity) -> Unit,
+    onDeleteTransaction: (TransactionEntity) -> Unit
 ) {
     val transactions by repository.transactions.collectAsState(initial = emptyList())
     val budgetText by repository.monthlyBudgetPaise.collectAsState(initial = null)
@@ -1119,6 +1152,8 @@ private fun HomeScreen(
     val budgetPaise = budgetText?.toLongOrNull()
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showSubscriptionsSheet by remember { mutableStateOf(false) }
+    var quickNamingTxn by remember { mutableStateOf<TransactionEntity?>(null) }
+    var quickActionsTxn by remember { mutableStateOf<TransactionEntity?>(null) }
     val homeScope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
@@ -1257,6 +1292,24 @@ private fun HomeScreen(
         datePreset != TransactionFilter.DatePreset.ALL ||
         effectiveMode != null || effectiveAccount != null ||
         minText.isNotBlank() || maxText.isNotBlank()
+    val unnamedTransactions = remember(transactions) {
+        transactions.filter { MerchantMemory.isSentinel(it.merchant) }
+    }
+    val customCategoryEntities by repository.customCategories
+        .collectAsState(initial = emptyList())
+    val allCategories = remember(customCategoryEntities) {
+        (Categories.builtIn + customCategoryEntities.map { it.name })
+            .distinctBy { it.lowercase() }
+    }
+    val recentNamedMerchants = remember(transactions) {
+        transactions
+            .asSequence()
+            .map { it.merchant.trim() }
+            .filter { it.isNotEmpty() && !MerchantMemory.isSentinel(it) }
+            .distinctBy { it.lowercase() }
+            .take(8)
+            .toList()
+    }
 
     LazyColumn(
         state = listState,
@@ -1279,28 +1332,66 @@ private fun HomeScreen(
                 onOpenSubscriptions = { showSubscriptionsSheet = true },
                 onChangeBudget = { showBudgetDialog = true }
             )
-            if (pendingReviewCount > 0) {
-                Spacer(Modifier.height(16.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenReview() }
+            if (unnamedTransactions.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { quickNamingTxn = unnamedTransactions.first() }
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 24.dp)
-                        Text(
-                            "$pendingReviewCount SMS need${if (pendingReviewCount == 1) "s" else ""} " +
-                                "review — tap to add manually",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error)
                         )
+                        Text(
+                            text = "${unnamedTransactions.size} need${if (unnamedTransactions.size == 1) "s" else ""} a name · Tap to tag",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
+                    }
+                }
+            }
+            if (pendingReviewCount > 0) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onOpenReview() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TraceVectorIcon(kind = TraceIconKind.REVIEW, size = 16.dp)
+                        Text(
+                            "$pendingReviewCount alert${if (pendingReviewCount == 1) "" else "s"} need review · Tap",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TraceVectorIcon(kind = TraceIconKind.CHEVRON_RIGHT, size = 16.dp)
                     }
                 }
             }
@@ -1621,12 +1712,20 @@ private fun HomeScreen(
             itemsIndexed(dayTxs, key = { _, tx -> tx.id }) { index, tx ->
                 TransactionRow(
                     tx = tx,
+                    dayGroupLabel = label,
                     shape = segmentedShape(index, dayTxs.size),
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                         placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
                     ),
-                    onClick = { onEdit(tx) }
+                    onClick = {
+                        if (MerchantMemory.isSentinel(tx.merchant)) {
+                            quickNamingTxn = tx
+                        } else {
+                            onEdit(tx)
+                        }
+                    },
+                    onLongClick = { quickActionsTxn = tx }
                 )
             }
         }
@@ -1663,7 +1762,7 @@ private fun HomeScreen(
         PixelBottomSheet(
             onDismissRequest = onDismissMonthSheet,
             title = "Select month",
-            subtitle = "Switch between individual months or view all imported history."
+            subtitle = "Switch months or view all history"
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val monthOptions: List<TransactionFilter.YearMonthKey?> = listOf(null) + monthsAvailable
@@ -1726,6 +1825,63 @@ private fun HomeScreen(
             }
         }
     }
+
+    quickNamingTxn?.let { target ->
+        QuickNameSheet(
+            transaction = target,
+            recentMerchants = recentNamedMerchants,
+            categories = allCategories,
+            onDismiss = { quickNamingTxn = null },
+            onOpenFullEdit = {
+                quickNamingTxn = null
+                onEdit(target)
+            },
+            onSave = { pickedMerchant, pickedCategory, saveRule ->
+                val cleanName = Categories.normaliseMerchant(pickedMerchant)
+                quickNamingTxn = null
+                homeScope.launch {
+                    repository.updateTransaction(
+                        target.copy(
+                            merchant = cleanName,
+                            category = pickedCategory,
+                            manuallyEdited = true
+                        )
+                    )
+                    repository.rememberMerchantCategory(cleanName, pickedCategory, applyToExisting = false)
+                    if (saveRule) {
+                        val pattern = Categories.merchantInText(target.sourceBody)?.ifBlank { null } ?: cleanName
+                        repository.upsertMerchantRule(
+                            MerchantRule(
+                                pattern = pattern,
+                                alias = cleanName,
+                                category = pickedCategory
+                            ),
+                            applyToHistory = false
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    quickActionsTxn?.let { target ->
+        QuickRowActionsSheet(
+            transaction = target,
+            onDismiss = { quickActionsTxn = null },
+            onEdit = {
+                quickActionsTxn = null
+                onEdit(target)
+            },
+            onSplit = {
+                quickActionsTxn = null
+                onSplitTransaction(target)
+            },
+            onDelete = {
+                quickActionsTxn = null
+                onDeleteTransaction(target)
+            }
+        )
+    }
 }
 
 @Composable
@@ -1786,48 +1942,101 @@ private fun HomeOverviewCard(
                 }
             }
 
-            if (layout.headerStyle == HomeHeaderStyle.COMPACT) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Text(
-                        Money.formatPaise(spentPaise),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1
-                    )
-                    Text(
-                        "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else if (layout.headerStyle == HomeHeaderStyle.BALANCE && budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null) {
-                val left = budgetStatus.leftPaise
-                Text(
-                    if (left >= 0L) "${Money.formatPaise(left)} left" else "${Money.formatPaise(-left)} over",
-                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (left >= 0L) MaterialTheme.colorScheme.onSurface else overColor,
-                    maxLines = 1
-                )
-            } else {
-                Text(
-                    Money.formatPaise(spentPaise),
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    maxLines = 1
-                )
-            }
+            val hasBudget = budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null
+            val left = budgetStatus.leftPaise ?: 0L
+            val percent = budgetStatus.percentUsed ?: 0.0
+            val percentText = formatPercent(percent)
 
-            if (layout.headerStyle != HomeHeaderStyle.COMPACT) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (layout.headerStyle == HomeHeaderStyle.BALANCE && budgetPaise != null && budgetPaise > 0L) {
+            when (layout.headerStyle) {
+                HomeHeaderStyle.RING -> {
+                    val ringTrack = MaterialTheme.colorScheme.surfaceContainerHighest
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(80.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val sweepFrac = if (hasBudget) (percent.coerceIn(0.0, 100.0) / 100.0).toFloat() else 0.25f
+                            Canvas(Modifier.fillMaxSize()) {
+                                val sw = 8.dp.toPx()
+                                drawArc(
+                                    color = ringTrack,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = if (hasBudget) barColor else ringTrack,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * sweepFrac,
+                                    useCenter = false,
+                                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                                )
+                            }
+                            Text(
+                                text = if (hasBudget) "$percentText%" else "$transactionCount",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overColor
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = Money.formatPaise(spentPaise),
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (hasBudget) {
+                                    if (left >= 0L) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise!!)}"
+                                    else "${Money.formatPaise(-left)} over budget"
+                                } else {
+                                    "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (receivedPaise > 0L) {
+                                Text(
+                                    text = "+${Money.formatPaise(receivedPaise)} received",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+                HomeHeaderStyle.SPEEDOMETER -> {
+                    if (hasBudget) {
+                        BudgetGauge(
+                            percentUsed = percent,
+                            centreText = if (left >= 0L) Money.formatPaise(left) else "-${Money.formatPaise(-left)}",
+                            subText = if (left >= 0L) "left of ${Money.formatPaise(budgetPaise!!)}" else "over budget",
+                            arcColor = barColor
+                        )
+                    } else {
+                        Text(
+                            Money.formatPaise(spentPaise),
+                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             shape = RoundedCornerShape(50)
@@ -1840,78 +2049,227 @@ private fun HomeOverviewCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "${Money.formatPaise(averagePerDayPaise)}/day avg",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (receivedPaise > 0L) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                "+${Money.formatPaise(receivedPaise)} in",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (receivedPaise > 0L) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    "+${Money.formatPaise(receivedPaise)} in",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                HomeHeaderStyle.BENTO -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    "Spent",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    Money.formatPaise(spentPaise),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            color = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overBg
+                            else MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val tileFg = if (hasBudget && budgetStatus.alert == BudgetAlert.OVER) overContent
+                                else MaterialTheme.colorScheme.onPrimaryContainer
+                                Text(
+                                    if (hasBudget) (if (left >= 0L) "Left" else "Over") else "Daily avg",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tileFg.copy(alpha = 0.8f)
+                                )
+                                Text(
+                                    if (hasBudget) {
+                                        if (left >= 0L) Money.formatPaise(left) else Money.formatPaise(-left)
+                                    } else {
+                                        Money.formatPaise(averagePerDayPaise)
+                                    },
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = tileFg,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    if (hasBudget) "$percentText% used" else if (receivedPaise > 0L) "+${Money.formatPaise(receivedPaise)} in" else "Per day",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = tileFg.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                    if (hasBudget) {
+                        Spacer(Modifier.height(4.dp))
+                        ExpressiveWavyProgressBar(
+                            progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
+                            color = barColor,
+                            height = 8.dp,
+                            wavy = budgetStatus.alert != BudgetAlert.NONE,
+                            animateWave = budgetStatus.alert != BudgetAlert.NONE
+                        )
+                    }
+                }
+                HomeHeaderStyle.METER -> {
+                    Text(
+                        Money.formatPaise(spentPaise),
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        maxLines = 1
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "$transactionCount entr${if (transactionCount == 1) "y" else "ies"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "${Money.formatPaise(averagePerDayPaise)}/day avg",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (receivedPaise > 0L) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    "+${Money.formatPaise(receivedPaise)} in",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (hasBudget) {
+                        Spacer(Modifier.height(4.dp))
+                        ExpressiveWavyProgressBar(
+                            progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
+                            color = barColor,
+                            height = 8.dp,
+                            wavy = budgetStatus.alert != BudgetAlert.NONE,
+                            animateWave = budgetStatus.alert != BudgetAlert.NONE
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (left >= 0) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise!!)}"
+                                else "${Money.formatPaise(-left)} over ${Money.formatPaise(budgetPaise!!)}",
+                                color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                "$percentText% used",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
                 }
-            }
-            if (budgetPaise != null && budgetPaise > 0L && budgetStatus.leftPaise != null) {
-                val left = budgetStatus.leftPaise
-                val percent = budgetStatus.percentUsed ?: 0.0
-                val percentText = formatPercent(percent)
-                Spacer(Modifier.height(4.dp))
-                ExpressiveWavyProgressBar(
-                    progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
-                    color = barColor,
-                    height = 8.dp,
-                    wavy = budgetStatus.alert != BudgetAlert.NONE,
-                    animateWave = budgetStatus.alert != BudgetAlert.NONE
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (left >= 0) "${Money.formatPaise(left)} left of ${Money.formatPaise(budgetPaise)}"
-                        else "${Money.formatPaise(-left)} over ${Money.formatPaise(budgetPaise)}",
-                        color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
-                    )
-                    Text(
-                        "$percentText% used",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
-                    )
+                HomeHeaderStyle.COMPACT -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            Money.formatPaise(spentPaise),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            if (hasBudget) "$percentText% used · ${if (left >= 0L) Money.formatPaise(left) else "-${Money.formatPaise(-left)}"} left"
+                            else "$transactionCount entr${if (transactionCount == 1) "y" else "ies"} · ${Money.formatPaise(averagePerDayPaise)}/d",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (hasBudget) {
+                        Spacer(Modifier.height(4.dp))
+                        ExpressiveWavyProgressBar(
+                            progress = (percent.coerceIn(0.0, 100.0) / 100.0).toFloat(),
+                            color = barColor,
+                            height = 8.dp,
+                            wavy = false,
+                            animateWave = false
+                        )
+                    }
                 }
+            }
+
+            if (hasBudget) {
                 if (left > 0 && showDailySafe) {
                     val nowCal = Calendar.getInstance()
                     val daysInMonth = nowCal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -2260,12 +2618,15 @@ internal fun BudgetDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransactionRow(
     tx: TransactionEntity,
+    dayGroupLabel: String,
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val dark = LocalTraceDarkTheme.current
     val direction = Direction.fromName(tx.direction)
@@ -2280,10 +2641,11 @@ private fun TransactionRow(
         Direction.SELF_TRANSFER -> MaterialTheme.colorScheme.onSurfaceVariant
         Direction.DEBIT -> MaterialTheme.colorScheme.onSurface
     }
-    val date = SimpleDateFormat("d MMM, h:mm a", Locale.ENGLISH)
-        .format(Date(tx.timestampMillis))
-    val categoryColor = CategoryColors.forCategory(tx.category)
-    val initial = tx.merchant.trim().firstOrNull()?.uppercase() ?: "?"
+    val datePattern = if (dayGroupLabel == "Today" || dayGroupLabel == "Yesterday") "h:mm a" else "d MMM, h:mm a"
+    val date = SimpleDateFormat(datePattern, Locale.ENGLISH).format(Date(tx.timestampMillis))
+    val isUnknown = MerchantMemory.isSentinel(tx.merchant)
+    val categoryColor = if (isUnknown) MaterialTheme.colorScheme.error else CategoryColors.forCategory(tx.category)
+    val initial = Categories.smartInitial(tx.merchant)
 
     val layout = LocalTraceLayout.current
     val haptics = LocalTraceHaptics.current
@@ -2292,12 +2654,19 @@ private fun TransactionRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable {
-                haptics.perform(TraceHapticKind.TICK)
-                onClick()
-            },
+            .combinedClickable(
+                onClick = {
+                    haptics.perform(TraceHapticKind.TICK)
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.perform(TraceHapticKind.CONFIRM)
+                    onLongClick()
+                }
+            ),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = if (isUnknown) MaterialTheme.colorScheme.surfaceContainerHigh
+        else MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier
@@ -2305,29 +2674,60 @@ private fun TransactionRow(
                 .padding(horizontal = 16.dp, vertical = if (compactRow) 8.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (compactRow) 32.dp else 40.dp)
-                    .clip(RoundedCornerShape(if (compactRow) 8.dp else 16.dp))
-                    .background(categoryColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    initial,
-                    color = categoryColor,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (compactRow) 14.sp else 16.sp
-                )
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(if (compactRow) 32.dp else 40.dp)
+                        .clip(RoundedCornerShape(if (compactRow) 8.dp else 16.dp))
+                        .background(
+                            if (isUnknown) MaterialTheme.colorScheme.errorContainer
+                            else categoryColor.copy(alpha = 0.14f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isUnknown) {
+                        TraceVectorIcon(
+                            kind = TraceIconKind.HELP_UNKNOWN,
+                            size = if (compactRow) 16.dp else 24.dp,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    } else if (layout.rowBadgeStyle == RowBadgeStyle.ICONS) {
+                        TraceVectorIcon(
+                            kind = categoryIconKind(tx.category),
+                            size = if (compactRow) 16.dp else 24.dp,
+                            tint = categoryColor
+                        )
+                    } else {
+                        Text(
+                            initial,
+                            color = categoryColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (compactRow) 14.sp else 16.sp
+                        )
+                    }
+                }
+                if (isUnknown) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error)
+                    )
+                }
             }
             Spacer(Modifier.width(if (compactRow) 8.dp else 16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    tx.merchant.ifBlank { "(no name)" },
+                    text = if (isUnknown) "Needs name · Tap to tag" else tx.merchant.ifBlank { "Needs name" },
                     style = MaterialTheme.typography.titleMedium,
+                    color = if (isUnknown) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 val acctLabel = tx.detectedAccountLabel()
+                val upiApp = BankDetector.detectPaymentAppName(tx.sourceSender, tx.sourceBody, tx.mode)
+                    ?.takeIf { acctLabel == null || !acctLabel.equals(it, ignoreCase = true) }
                 val metaParts = buildList {
                     add(tx.category)
                     when (direction) {
@@ -2336,6 +2736,7 @@ private fun TransactionRow(
                         Direction.DEBIT, Direction.CREDIT -> Unit
                     }
                     if (acctLabel != null) add(acctLabel)
+                    if (upiApp != null) add(upiApp)
                     add(date)
                     if (tx.mergedCount > 0) add("merged ×${tx.mergedCount}")
                     if (tx.manuallyEdited) add("edited")
@@ -3259,6 +3660,31 @@ private fun AddEditScreen(
     var showDateTimeSheet by remember { mutableStateOf(false) }
     var showAllCategoriesSheet by remember { mutableStateOf(false) }
     var showOriginalMessageSheet by remember { mutableStateOf(false) }
+    var showSourcePickerSheet by remember { mutableStateOf(false) }
+    val initSourceSender = existing?.sourceSender?.takeIf { it.isNotBlank() } ?: reviewPrefill?.sender.orEmpty()
+    val initSourceBody = existing?.sourceBody?.takeIf { it.isNotBlank() } ?: reviewPrefill?.body.orEmpty()
+    var selectedBankTag by remember(existing?.id, reviewPrefill?.id) {
+        mutableStateOf(
+            BankDetector.detectBankName(
+                sourceSender = initSourceSender,
+                sourceBody = initSourceBody,
+                accountLast4 = existing?.accountLast4,
+                mode = existing?.mode
+            )
+        )
+    }
+    var selectedLast4 by remember(existing?.id, reviewPrefill?.id) {
+        mutableStateOf(existing?.accountLast4)
+    }
+    var selectedPaymentMode by remember(existing?.id, reviewPrefill?.id) {
+        mutableStateOf(
+            BankDetector.detectPaymentAppName(
+                sourceSender = initSourceSender,
+                sourceBody = initSourceBody,
+                mode = existing?.mode
+            ) ?: existing?.mode
+        )
+    }
     var managingCategories by remember { mutableStateOf(false) }
     var renamingCategory by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -3373,6 +3799,8 @@ private fun AddEditScreen(
                     '.' in reviewPrefill.sender -> "NOTIFICATION"
                     else -> "SMS"
                 }
+                val finalSender = reviewPrefill?.sender?.ifBlank { selectedBankTag.orEmpty() }
+                    ?: selectedBankTag.orEmpty()
                 repository.addTransaction(
                     TransactionEntity(
                         amountPaise = paise,
@@ -3382,12 +3810,15 @@ private fun AddEditScreen(
                         timestampMillis = timestampMillis,
                         note = note.trim(),
                         source = resolvedSource,
-                        sourceSender = reviewPrefill?.sender.orEmpty(),
+                        accountLast4 = selectedLast4,
+                        mode = selectedPaymentMode,
+                        sourceSender = finalSender,
                         sourceBody = reviewPrefill?.body.orEmpty(),
                         receiptUri = receiptUri
                     )
                 )
             } else {
+                val updatedSender = existing.sourceSender.ifBlank { selectedBankTag.orEmpty() }
                 repository.updateTransaction(
                     existing.copy(
                         amountPaise = paise,
@@ -3396,6 +3827,9 @@ private fun AddEditScreen(
                         direction = direction.name,
                         timestampMillis = timestampMillis,
                         note = note.trim(),
+                        accountLast4 = selectedLast4,
+                        mode = selectedPaymentMode,
+                        sourceSender = updatedSender,
                         receiptUri = receiptUri,
                         manuallyEdited = existing.manuallyEdited ||
                             paise != existing.amountPaise
@@ -3472,6 +3906,13 @@ private fun AddEditScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+        PaymentSourceHeaderCard(
+            bankName = selectedBankTag,
+            accountLast4 = selectedLast4,
+            paidWithApp = selectedPaymentMode,
+            onTapEditSource = { showSourcePickerSheet = true }
+        )
+
         if (originalBody.isNotBlank()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -3497,7 +3938,7 @@ private fun AddEditScreen(
                         )
                     }
                     Column(Modifier.weight(1f)) {
-                        SectionLabel("Source")
+                        SectionLabel("Source alert")
                         Text(
                             originalSourceLabel,
                             style = MaterialTheme.typography.bodyMedium,
@@ -3510,10 +3951,25 @@ private fun AddEditScreen(
                         onClick = { showOriginalMessageSheet = true },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text("View original message")
+                        Text("View message")
                     }
                 }
             }
+        }
+
+        if (showSourcePickerSheet) {
+            BankAndUpiPickerSheet(
+                initialBank = selectedBankTag,
+                initialLast4 = selectedLast4,
+                initialApp = selectedPaymentMode,
+                onDismiss = { showSourcePickerSheet = false },
+                onApply = { bankTag, last4, paidApp ->
+                    selectedBankTag = bankTag
+                    selectedLast4 = last4
+                    selectedPaymentMode = paidApp
+                    showSourcePickerSheet = false
+                }
+            )
         }
 
         Card(

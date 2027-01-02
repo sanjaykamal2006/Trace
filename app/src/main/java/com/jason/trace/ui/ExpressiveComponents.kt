@@ -590,7 +590,23 @@ enum class TraceIconKind {
     SMS, WARNING, OPEN_IN_NEW, DELETE, SPLIT, PHOTO_CAMERA, EDIT,
     PALETTE, NOTIFICATIONS, DOWNLOAD, UPLOAD_FILE, BACKUP, RESTORE,
     FINGERPRINT, CHEVRON_RIGHT, CHEVRON_DOWN, CLOSE, MAIL, RECEIPT,
-    QR_CODE, AUTO_RENEW
+    QR_CODE, AUTO_RENEW,
+    CAT_FOOD, CAT_GROCERIES, CAT_TRAVEL, CAT_SHOPPING, CAT_BILLS,
+    CAT_ENTERTAINMENT, CAT_HEALTH, CAT_EDUCATION, CAT_TRANSFERS, CAT_OTHER,
+    HELP_UNKNOWN, ACCOUNT_BALANCE, WALLET
+}
+
+fun categoryIconKind(category: String): TraceIconKind = when (category.trim().lowercase()) {
+    "food", "dining", "cafe", "coffee" -> TraceIconKind.CAT_FOOD
+    "groceries", "grocery" -> TraceIconKind.CAT_GROCERIES
+    "travel", "transport", "fuel", "cab" -> TraceIconKind.CAT_TRAVEL
+    "shopping", "retail" -> TraceIconKind.CAT_SHOPPING
+    "recharge & bills", "bills", "utilities", "recharge" -> TraceIconKind.CAT_BILLS
+    "entertainment", "media", "ott" -> TraceIconKind.CAT_ENTERTAINMENT
+    "health", "medical", "pharmacy" -> TraceIconKind.CAT_HEALTH
+    "education", "learning" -> TraceIconKind.CAT_EDUCATION
+    "transfers", "transfer", "self-transfer" -> TraceIconKind.CAT_TRANSFERS
+    else -> TraceIconKind.CAT_OTHER
 }
 
 private fun pathStringFor(kind: TraceIconKind, filled: Boolean): String = when (kind) {
@@ -648,6 +664,19 @@ private fun pathStringFor(kind: TraceIconKind, filled: Boolean): String = when (
     TraceIconKind.RECEIPT -> "M5 21q-.425 0-.712-.288T4 20V4q0-.425.288-.712T5 3t.713.288L7 4.5l1.3-1.25q.3-.3.7-.3t.7.3L11 4.5l1.3-1.25q.3-.3.7-.3t.7.3L15 4.5l1.3-1.25q.3-.3.7-.3t.7.3L19 4.5l.288-.287Q19.575 4 20 4t.713.288T21 5v15q0 .425-.288.713T20 21l-1.3-1.25q-.3-.3-.7-.3t-.7.3L16 21l-1.3-1.25q-.3-.3-.7-.3t-.7.3L12 21l-1.3-1.25q-.3-.3-.7-.3t-.7.3L8 21l-1.3-1.25q-.3-.3-.7-.3t-.7.3zm3-5h8q.425 0 .713-.288T17 15t-.288-.712T16 14H8q-.425 0-.712.288T7 15t.288.713T8 16m0-3h8q.425 0 .713-.288T17 12t-.288-.712T16 11H8q-.425 0-.712.288T7 12t.288.713T8 13m0-3h8q.425 0 .713-.288T17 9t-.288-.712T16 8H8q-.425 0-.712.288T7 9t.288.713T8 10"
     TraceIconKind.QR_CODE -> "M3 11V3h8v8zm2-2h4V5H5zm-2 12v-8h8v8zm2-2h4v-4H5zm8-8V3h8v8zm2-2h4V5h-4zm4 12v-2h2v2zm-6-6v-2h2v2zm2 2v-2h2v2zm-2 2v-2h2v2zm2 2v-2h2v2zm2-2v-2h2v2zm0-4v-2h2v2zm2 2v-2h2v2z"
     TraceIconKind.AUTO_RENEW -> "M12 20q-3.35 0-5.675-2.325T4 12q0-1.15.313-2.212T5.2 7.8q.25-.4.688-.475t.812.175q.35.25.438.675t-.163.8q-.475.775-.725 1.475T6 12q0 2.5 1.75 4.25T12 18q.7 0 1.4-.15t1.35-.45l-1.15-1.15q-.275-.275-.275-.7t.275-.7q.275-.275.7-.275t.7.275l2.6 2.6q.3.3.3.7t-.3.7l-2.6 2.6q-.275.275-.7.275t-.7-.275q-.275-.275-.275-.7t.275-.7l1.025-1.025q-.75.3-1.562.45T12 20m6.8-3.8q-.25.4-.687.475t-.813-.175q-.35-.25-.437-.675t.162-.8q.475-.775.725-1.475T18 12q0-2.5-1.75-4.25T12 6q-.7 0-1.4.15t-1.35.45l1.15 1.15q.275.275.275.7t-.275.7q-.275.275-.7.275t-.7-.275l-2.6-2.6q-.3-.3-.3-.7t.3-.7l2.6-2.6q.275-.275.7-.275t.7.275q.275.275.275.7t-.275.7L9.375 5.875q.75-.3 1.563-.45T12 5q3.35 0 5.675 2.325T20 12q0 1.15-.312 2.213T18.8 16.2"
+    TraceIconKind.CAT_FOOD -> "M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4"
+    TraceIconKind.CAT_GROCERIES -> "M17.21 9 12.83 2.44A1 1 0 0 0 12 2a1 1 0 0 0-.83.44L6.79 9H2c-.55 0-1 .45-1 1 0 .09.01.18.04.27l2.54 9.27c.23.84 1 1.46 1.92 1.46h13c.92 0 1.69-.62 1.93-1.46l2.54-9.27L23 10c0-.55-.45-1-1-1zM9 9l3-4.4L15 9zm3 8c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2"
+    TraceIconKind.CAT_TRAVEL -> "M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16m11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5M5 11l1.5-4.5h11L19 11z"
+    TraceIconKind.CAT_SHOPPING -> "M18 6h-2c0-2.21-1.79-4-4-4S8 3.79 8 6H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2m-6-2c1.1 0 2 .9 2 2h-4c0-1.1.9-2 2-2m6 16H6V8h2v2c0 .55.45 1 1 1s1-.45 1-1V8h4v2c0 .55.45 1 1 1s1-.45 1-1V8h2z"
+    TraceIconKind.CAT_BILLS -> "M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21"
+    TraceIconKind.CAT_ENTERTAINMENT -> "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4z"
+    TraceIconKind.CAT_HEALTH -> "M19 3H5c-1.1 0-1.99.9-1.99 2L3 19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-1 11h-4v4h-4v-4H6v-4h4V6h4v4h4z"
+    TraceIconKind.CAT_EDUCATION -> "M5 13.18v4L12 21l7-3.82v-4L12 17zM12 3 1 9l11 6 9-4.91V17h2V9z"
+    TraceIconKind.CAT_TRANSFERS -> "M6.99 11 3 15l3.99 4v-3H14v-2H6.99zM21 9l-3.99-4v3H10v2h7.01v3z"
+    TraceIconKind.CAT_OTHER -> "M12 2 6.5 11h11zm5.5 11c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5M3 21.5h8v-8H3z"
+    TraceIconKind.HELP_UNKNOWN -> "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2m1 17h-2v-2h2zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25"
+    TraceIconKind.ACCOUNT_BALANCE -> "M4 10v7h3v-7zm6 0v7h3v-7zM2 22h19v-3H2zm14-12v7h3v-7zm-4.5-9L2 6v2h19V6z"
+    TraceIconKind.WALLET -> "M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2zm-9-2h10V8H12zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5"
 }
 
 @Composable

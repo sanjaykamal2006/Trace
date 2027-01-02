@@ -106,6 +106,14 @@ enum class TraceWidgetKind(
         layoutResId = R.layout.widget_quick,
         hasAddButton = false,
         defaultRoute = null
+    ),
+    DUAL_PILL(
+        id = "dual_pill",
+        title = "Dual Pill",
+        sizeHint = "2×1 to 4×1",
+        layoutResId = R.layout.widget_dual_pill,
+        hasAddButton = false,
+        defaultRoute = null
     )
 }
 
@@ -421,6 +429,10 @@ object TraceWidgetRenderer {
             bindCookieRemoteViews(views, snap, widthDp, heightDp, dpiScale)
             return views
         }
+        if (kind == TraceWidgetKind.DUAL_PILL) {
+            bindDualPillRemoteViews(views, snap, addPending)
+            return views
+        }
 
         // Shared 4K native header & card surface
         views.setInt(R.id.w_bg, "setColorFilter", col.cardBg)
@@ -452,7 +464,7 @@ object TraceWidgetRenderer {
             TraceWidgetKind.INSIGHTS -> bindInsightsRemoteViews(views, snap, widthDp, dpiScale)
             TraceWidgetKind.SPARK -> bindSparkRemoteViews(views, snap, dpiScale)
             TraceWidgetKind.QUICK -> bindQuickRemoteViews(views, snap, dpiScale, quickPendingFactory, addPending)
-            TraceWidgetKind.COOKIE -> Unit
+            TraceWidgetKind.COOKIE, TraceWidgetKind.DUAL_PILL -> Unit
         }
         return views
     }
@@ -685,20 +697,21 @@ object TraceWidgetRenderer {
         val pct = if (budget != null && budget > 0L) (s.spentPaise.toFloat() / budget.toFloat()) * 100f else 0f
         val bigText = if (budget != null && budget > 0L) {
             val left = budget - s.spentPaise
-            if (tinyAppIconMode) {
-                if (left >= 0L) "${pct.toInt()}%" else "Over"
-            } else {
-                if (left >= 0L) maskAmount(formatShortInr(left), s.hideAmounts)
-                else "-${maskAmount(formatShortInr(-left), s.hideAmounts)}"
-            }
+            val fmt = if (tinyAppIconMode) formatCompactInr(left) else formatShortInr(left)
+            if (left >= 0L) maskAmount(fmt, s.hideAmounts)
+            else "-${maskAmount(if (tinyAppIconMode) formatCompactInr(-left) else formatShortInr(-left), s.hideAmounts)}"
         } else {
-            maskAmount(formatShortInr(s.spentPaise), s.hideAmounts)
+            val fmt = if (tinyAppIconMode) formatCompactInr(s.spentPaise) else formatShortInr(s.spentPaise)
+            maskAmount(fmt, s.hideAmounts)
         }
         val subText = if (budget != null && budget > 0L) {
-            if (tinyAppIconMode) maskAmount(formatCompactInr(budget - s.spentPaise), s.hideAmounts)
-            else if (budget >= s.spentPaise) "left · ${pct.toInt()}%" else "over budget"
+            if (tinyAppIconMode) {
+                if (budget >= s.spentPaise) "${pct.toInt()}% used" else "Over"
+            } else {
+                if (budget >= s.spentPaise) "left · ${pct.toInt()}%" else "over budget"
+            }
         } else {
-            "${s.shortMonth} spent"
+            if (tinyAppIconMode) s.shortMonth else "${s.shortMonth} spent"
         }
 
         views.setViewVisibility(R.id.w_cookie_brand, if (tinyAppIconMode) View.GONE else View.VISIBLE)
@@ -789,6 +802,41 @@ object TraceWidgetRenderer {
         }
     }
 
+    private fun bindDualPillRemoteViews(
+        views: RemoteViews,
+        s: WidgetDataSnapshot,
+        addPending: PendingIntent?
+    ) {
+        val col = s.colors
+        views.setInt(R.id.w_bg, "setColorFilter", col.cardBg)
+        views.setTextViewText(R.id.w_dual_left_val, maskAmount(formatCompactInr(s.spentPaise), s.hideAmounts))
+        views.setTextColor(R.id.w_dual_left_val, col.textPrimary)
+        views.setTextViewText(R.id.w_dual_left_sub, "${s.shortMonth} spent")
+        views.setTextColor(R.id.w_dual_left_sub, col.textSecondary)
+
+        val budget = s.budgetPaise
+        val hasBudget = budget != null && budget > 0L
+        val overBudget = hasBudget && s.spentPaise > budget!!
+        val rightBg = if (overBudget) col.over else col.accentContainer
+        val rightFg = if (overBudget) col.onAccent else col.onAccentContainer
+        views.setInt(R.id.w_dual_right_bg, "setColorFilter", rightBg)
+
+        if (hasBudget) {
+            val left = budget!! - s.spentPaise
+            val leftPct = if (budget > 0L) (((budget - s.spentPaise).coerceAtLeast(0L).toFloat() / budget) * 100f).roundToInt() else 0
+            val valText = if (left >= 0L) maskAmount(formatCompactInr(left), s.hideAmounts)
+            else "-${maskAmount(formatCompactInr(-left), s.hideAmounts)}"
+            views.setTextViewText(R.id.w_dual_right_val, valText)
+            views.setTextViewText(R.id.w_dual_right_sub, if (left >= 0L) "$leftPct% left" else "Over budget")
+        } else {
+            views.setTextViewText(R.id.w_dual_right_val, maskAmount(formatCompactInr(s.todaySpentPaise), s.hideAmounts))
+            views.setTextViewText(R.id.w_dual_right_sub, "Today · + Log")
+        }
+        views.setTextColor(R.id.w_dual_right_val, rightFg)
+        views.setTextColor(R.id.w_dual_right_sub, adjustAlpha(rightFg, 0.85f))
+        addPending?.let { views.setOnClickPendingIntent(R.id.w_dual_right_box, it) }
+    }
+
     /**
      * In-app high-resolution widget preview renderer (used in WidgetStudioSheet).
      * Renders at full device DPI (min 3.2x) cleanly without Binder IPC size limits.
@@ -821,6 +869,7 @@ object TraceWidgetRenderer {
             TraceWidgetKind.COOKIE -> drawCookieWidget(canvas, snap, safeW, safeH, baseTypeface)
             TraceWidgetKind.SPARK -> drawSparkWidget(canvas, snap, safeW, safeH, baseTypeface)
             TraceWidgetKind.QUICK -> drawQuickWidget(canvas, snap, safeW, safeH, baseTypeface)
+            TraceWidgetKind.DUAL_PILL -> drawDualPillWidget(canvas, snap, safeW, safeH, baseTypeface)
         }
         return bmp
     }
@@ -1219,6 +1268,49 @@ object TraceWidgetRenderer {
         }
     }
 
+    private fun drawDualPillWidget(c: Canvas, s: WidgetDataSnapshot, w: Float, h: Float, tf: Typeface) {
+        val col = s.colors
+        val r = (h / 2f).coerceAtMost(28f)
+        drawRoundedCard(c, w, h, r, col.cardBg)
+
+        val pad = 6f
+        val gap = 4f
+        val halfW = (w - pad * 2f - gap) / 2f
+        val cy = h / 2f
+
+        val pSpent = makePaint(col.textPrimary, 18f, tf, bold = true).apply { textAlign = Paint.Align.CENTER }
+        val pSubL = makePaint(col.textSecondary, 10.5f, tf, bold = true).apply { textAlign = Paint.Align.CENTER }
+        val leftCx = pad + halfW / 2f
+        c.drawText(maskAmount(formatCompactInr(s.spentPaise), s.hideAmounts), leftCx, cy + 2f, pSpent)
+        c.drawText("${s.shortMonth} spent", leftCx, cy + 16f, pSubL)
+
+        val rightLeft = pad + halfW + gap
+        val budget = s.budgetPaise
+        val hasBudget = budget != null && budget > 0L
+        val over = hasBudget && s.spentPaise > budget!!
+        val rBg = if (over) col.over else col.accentContainer
+        val rFg = if (over) col.onAccent else col.onAccentContainer
+        val rRect = RectF(rightLeft, pad, w - pad, h - pad)
+        c.drawRoundRect(rRect, (h - pad * 2f) / 2f, (h - pad * 2f) / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = rBg })
+
+        val valTxt: String
+        val subTxt: String
+        if (hasBudget) {
+            val left = budget!! - s.spentPaise
+            val leftPct = (((budget - s.spentPaise).coerceAtLeast(0L).toFloat() / budget) * 100f).roundToInt()
+            valTxt = if (left >= 0L) maskAmount(formatCompactInr(left), s.hideAmounts)
+            else "-${maskAmount(formatCompactInr(-left), s.hideAmounts)}"
+            subTxt = if (left >= 0L) "$leftPct% left" else "Over budget"
+        } else {
+            valTxt = maskAmount(formatCompactInr(s.todaySpentPaise), s.hideAmounts)
+            subTxt = "Today · + Log"
+        }
+        val pRight = makePaint(rFg, 18f, tf, bold = true).apply { textAlign = Paint.Align.CENTER }
+        val pSubR = makePaint(adjustAlpha(rFg, 0.85f), 10.5f, tf, bold = true).apply { textAlign = Paint.Align.CENTER }
+        c.drawText(valTxt, rRect.centerX(), cy + 2f, pRight)
+        c.drawText(subTxt, rRect.centerX(), cy + 16f, pSubR)
+    }
+
     private fun drawDonutRingCanvas(
         c: Canvas,
         categories: List<Pair<String, Long>>,
@@ -1502,6 +1594,7 @@ abstract class BaseTraceWidgetProvider(
             TraceWidgetKind.COOKIE -> 140f to 140f
             TraceWidgetKind.SPARK -> 300f to 165f
             TraceWidgetKind.QUICK -> 300f to 165f
+            TraceWidgetKind.DUAL_PILL -> 210f to 68f
         }
 
         internal fun createOpenPending(context: Context, kind: TraceWidgetKind): PendingIntent =
@@ -1539,7 +1632,8 @@ class TraceWidgetProvider : BaseTraceWidgetProvider(TraceWidgetKind.PULSE) {
             TraceWidgetKind.INSIGHTS to TraceInsightsWidgetProvider::class.java,
             TraceWidgetKind.COOKIE to TraceCookieWidgetProvider::class.java,
             TraceWidgetKind.SPARK to TraceSparkWidgetProvider::class.java,
-            TraceWidgetKind.QUICK to TraceQuickWidgetProvider::class.java
+            TraceWidgetKind.QUICK to TraceQuickWidgetProvider::class.java,
+            TraceWidgetKind.DUAL_PILL to TraceDualPillWidgetProvider::class.java
         )
 
         fun refreshAll(context: Context) {
@@ -1596,3 +1690,5 @@ class TraceCookieWidgetProvider : BaseTraceWidgetProvider(TraceWidgetKind.COOKIE
 class TraceSparkWidgetProvider : BaseTraceWidgetProvider(TraceWidgetKind.SPARK)
 
 class TraceQuickWidgetProvider : BaseTraceWidgetProvider(TraceWidgetKind.QUICK)
+
+class TraceDualPillWidgetProvider : BaseTraceWidgetProvider(TraceWidgetKind.DUAL_PILL)

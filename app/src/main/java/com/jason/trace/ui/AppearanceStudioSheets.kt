@@ -54,12 +54,14 @@ import com.jason.trace.core.DisplayScaleMode
 import com.jason.trace.core.HomeHeaderStyle
 import com.jason.trace.core.ListDensity
 import com.jason.trace.core.NavBarStyle
+import com.jason.trace.core.RowBadgeStyle
 import com.jason.trace.core.SeedColorEngine
 import com.jason.trace.core.SurfaceStyle
 import com.jason.trace.core.WidgetThemeStyle
 import com.jason.trace.data.TraceRepository
 import com.jason.trace.widget.TraceActivityWidgetProvider
 import com.jason.trace.widget.TraceCookieWidgetProvider
+import com.jason.trace.widget.TraceDualPillWidgetProvider
 import com.jason.trace.widget.TraceInsightsWidgetProvider
 import com.jason.trace.widget.TraceQuickWidgetProvider
 import com.jason.trace.widget.TraceSparkWidgetProvider
@@ -207,8 +209,8 @@ internal fun LayoutAndIconStudioSheet(
 
     PixelBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Layout & app icon",
-        subtitle = "Personalize Home cards, list spacing, and your launcher icon accent."
+        title = "Layout & icon",
+        subtitle = null
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -256,6 +258,16 @@ internal fun LayoutAndIconStudioSheet(
                         }
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Row badges")
+                ExpressiveSegmentedRow(
+                    options = RowBadgeStyle.entries,
+                    selected = LocalTraceLayout.current.rowBadgeStyle,
+                    label = { it.label },
+                    onSelect = { scope.launch { repository.setRowBadgeStyle(it.id) } }
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,11 +324,6 @@ internal fun LayoutAndIconStudioSheet(
                             "Hide navigation pill on scroll",
                             style = MaterialTheme.typography.titleSmall
                         )
-                        Text(
-                            "Fades out while scrolling down and returns when you scroll up",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                     PixelSwitch(
                         checked = navConfig.navAutoHide,
@@ -333,11 +340,6 @@ internal fun LayoutAndIconStudioSheet(
                             "Swipe between main screens",
                             style = MaterialTheme.typography.titleSmall
                         )
-                        Text(
-                            "Swipe left/right across Home, Summary, and Profile",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                     PixelSwitch(
                         checked = navConfig.swipeTabsEnabled,
@@ -353,11 +355,6 @@ internal fun LayoutAndIconStudioSheet(
                         Text(
                             "Touch haptics",
                             style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            "Pixel vibration feedback on tabs, buttons, and switches",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     PixelSwitch(
@@ -548,6 +545,7 @@ internal fun WidgetStudioSheet(
             TraceWidgetKind.COOKIE -> TraceCookieWidgetProvider::class.java
             TraceWidgetKind.SPARK -> TraceSparkWidgetProvider::class.java
             TraceWidgetKind.QUICK -> TraceQuickWidgetProvider::class.java
+            TraceWidgetKind.DUAL_PILL -> TraceDualPillWidgetProvider::class.java
         }
         val mgr = AppWidgetManager.getInstance(context)
         if (mgr.isRequestPinAppWidgetSupported) {
@@ -564,8 +562,8 @@ internal fun WidgetStudioSheet(
 
     PixelBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Home screen widgets",
-        subtitle = "6 resizable 4K widgets. Long-press any widget on Home to resize."
+        title = "Widgets",
+        subtitle = "7 resizable styles"
     ) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -645,6 +643,7 @@ internal fun WidgetStudioSheet(
                         TraceWidgetKind.COOKIE -> 168f to 168f
                         TraceWidgetKind.SPARK -> 320f to 165f
                         TraceWidgetKind.QUICK -> 320f to 165f
+                        TraceWidgetKind.DUAL_PILL -> 240f to 80f
                     }
                     val previewBmp = remember(snap, kind) {
                         TraceWidgetRenderer.renderBitmap(context, kind, snap, previewW, previewH)
@@ -687,10 +686,10 @@ internal fun WidgetStudioSheet(
                                     bitmap = previewBmp,
                                     contentDescription = kind.title,
                                     contentScale = ContentScale.Fit,
-                                    modifier = if (kind == TraceWidgetKind.COOKIE) {
-                                        Modifier.size(168.dp)
-                                    } else {
-                                        Modifier.fillMaxWidth()
+                                    modifier = when (kind) {
+                                        TraceWidgetKind.COOKIE -> Modifier.size(168.dp)
+                                        TraceWidgetKind.DUAL_PILL -> Modifier.width(240.dp).height(80.dp)
+                                        else -> Modifier.fillMaxWidth()
                                     }
                                 )
                             }

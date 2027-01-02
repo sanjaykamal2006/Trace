@@ -26,6 +26,18 @@ object Categories {
         UNCATEGORISED
     )
 
+    /** Honorific-clean initial for row avatars: "Mr Sundar G" -> "S", "Ms Esaivani S" -> "E". */
+    fun smartInitial(merchant: String?): String {
+        val raw = merchant?.trim().orEmpty()
+        if (raw.isEmpty() || MerchantMemory.isSentinel(raw)) return "?"
+        val withoutHonorific = raw.replace(
+            Regex("""^(?:mr|mrs|ms|miss|dr|shri|sri|smt|prof)\.?\s+""", RegexOption.IGNORE_CASE),
+            ""
+        ).trim()
+        val target = withoutHonorific.ifBlank { raw }
+        return target.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+    }
+
     /**
      * "SWIGGY*BANGALORE", "Swiggy Ltd", "UPI/SWIGGY/..." -> "Swiggy".
      * Known merchants collapse to one canonical display name; unknown

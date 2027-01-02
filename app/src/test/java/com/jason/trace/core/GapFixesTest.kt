@@ -366,8 +366,8 @@ class GapFixesTest {
     @Test
     fun `Customization enums resolve saved ids and fall back safely`() {
         assertEquals(HomeHeaderStyle.COMPACT, HomeHeaderStyle.fromId("compact"))
-        assertEquals(HomeHeaderStyle.BALANCE, HomeHeaderStyle.fromId("balance"))
-        assertEquals(HomeHeaderStyle.GAUGE, HomeHeaderStyle.fromId("missing"))
+        assertEquals(HomeHeaderStyle.BENTO, HomeHeaderStyle.fromId("balance"))
+        assertEquals(HomeHeaderStyle.RING, HomeHeaderStyle.fromId("missing"))
         assertEquals(ListDensity.DENSE, ListDensity.fromId("dense"))
         assertEquals(CardShapeStyle.CRISP, CardShapeStyle.fromId("crisp"))
         assertEquals(WidgetThemeStyle.OLED, WidgetThemeStyle.fromId("oled"))

@@ -189,4 +189,44 @@ class Sections123FeaturesTest {
         assertTrue(tinyMode.density < smallMode.density && smallMode.density < smallUser.density)
         assertTrue(tinyMode.fontScale <= 0.90f && smallMode.fontScale <= 0.96f)
     }
+
+    @Test
+    fun `smartInitial strips honorifics, BankDetector detects payment app, ImapConfigCodec keeps label, styles map cleanly`() {
+        assertEquals("S", Categories.smartInitial("Mr Sundar G"))
+        assertEquals("E", Categories.smartInitial("Ms. Esaivani S"))
+        assertEquals("K", Categories.smartInitial("Dr. Kavitha"))
+        assertEquals("?", Categories.smartInitial("(unknown)"))
+
+        assertEquals(
+            "Google Pay",
+            BankDetector.detectPaymentAppName("com.google.android.apps.nbu.paisa.user", "Paid ₹450", null)
+        )
+        assertEquals(
+            "PhonePe",
+            BankDetector.detectPaymentAppName("HDFCBK", "Paid via PhonePe on HDFC Bank A/c 4821", null)
+        )
+        assertTrue(BankDetector.isSpecificPaymentApp("Google Pay"))
+        assertFalse(BankDetector.isSpecificPaymentApp("UPI"))
+
+        val acct = ImapAccount(
+            id = "1",
+            provider = "Gmail",
+            host = "imap.gmail.com",
+            port = 993,
+            email = "me@gmail.com",
+            appPassword = "abcdefghijklmnop",
+            label = "Personal · HDFC"
+        )
+        val decoded = ImapConfigCodec.decode(ImapConfigCodec.encode(listOf(acct)))
+        assertEquals(1, decoded.size)
+        assertEquals("Personal · HDFC", decoded.first().label)
+
+        assertEquals(HomeHeaderStyle.RING, HomeHeaderStyle.fromId("gauge"))
+        assertEquals(HomeHeaderStyle.BENTO, HomeHeaderStyle.fromId("balance"))
+        assertEquals(HomeHeaderStyle.SPEEDOMETER, HomeHeaderStyle.fromId("speedometer"))
+        assertEquals(HomeHeaderStyle.METER, HomeHeaderStyle.fromId("meter"))
+        assertEquals(HomeHeaderStyle.COMPACT, HomeHeaderStyle.fromId("compact"))
+        assertEquals(RowBadgeStyle.INITIALS, RowBadgeStyle.fromId("initials"))
+        assertEquals(RowBadgeStyle.ICONS, RowBadgeStyle.fromId(null))
+    }
 }
